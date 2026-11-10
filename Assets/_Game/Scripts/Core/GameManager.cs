@@ -63,11 +63,24 @@ namespace Archer
         }
 
         /// <summary>로비의 전투 시작 (스테이지/캐릭터 선택 화면이 있으면 거기서 출전할 때 부름)</summary>
-        public void StartRun()
+        public void StartRun(System.Action onCovered = null)
         {
             if (State != GameState.Lobby) return;
             ApplySelectedHero();
-            StartCoroutine(StartRunRoutine());
+            StartCoroutine(StartRunRoutine(onCovered));
+        }
+
+        CloudTransition clouds;
+
+        /// <summary>구름 연출 (구름 그림이 없으면 null → 예전처럼 검은 페이드)</summary>
+        CloudTransition Clouds
+        {
+            get
+            {
+                if (!clouds && config.clouds != null && config.clouds.Length > 0 && ui.canvas)
+                    clouds = CloudTransition.Create(ui.canvas, config.clouds);
+                return clouds;
+            }
         }
 
         /// <summary>캐릭터 선택 화면에서 고른 영웅 모델로 바꿈 (잠긴 영웅이면 무시)</summary>
@@ -79,12 +92,30 @@ namespace Archer
             if (h != null && h.unlocked) Player.ApplyHero(h.modelName);
         }
 
-        IEnumerator StartRunRoutine()
+        IEnumerator StartRunRoutine(System.Action onCovered)
         {
-            yield return ui.Fade(1f, 0.25f);
+            var cl = Clouds;
+            if (!cl)
+            {
+                yield return ui.Fade(1f, 0.25f);
+                onCovered?.Invoke();
+                ui.HideLobby();
+                BeginRun();
+                yield return ui.Fade(0f, 0.35f);
+                yield break;
+            }
+
+            // ① 구름이 몰려와 화면을 덮음 → 그 뒤에서 로비 창 닫고 방 준비
+            yield return cl.Cover(0.6f);
+            onCovered?.Invoke();
             ui.HideLobby();
             BeginRun();
-            yield return ui.Fade(0f, 0.35f);
+            // ② 구름이 걷히는 동안 카메라가 뒤에서 게임 각도로 다가옴. 그동안 게임은 멈춰 둠
+            Time.timeScale = 0f;
+            if (cam) cam.PlayIntro(1.6f, 16f, -22f);
+            yield return cl.Part(1.4f);
+            while (cam && cam.IntroPlaying) yield return null;
+            if (State == GameState.Playing) Time.timeScale = 1f;
         }
 
         void BeginRun()

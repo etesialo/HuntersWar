@@ -197,7 +197,7 @@ namespace Archer
                     flow.Init(this, gm);
                     lobbyStartButton.onClick.AddListener(flow.ShowStage);
                 }
-                else lobbyStartButton.onClick.AddListener(gm.StartRun);
+                else lobbyStartButton.onClick.AddListener(() => gm.StartRun());
             }
             if (resultRetryButton) resultRetryButton.onClick.AddListener(gm.Retry);
             if (resultLobbyButton) resultLobbyButton.onClick.AddListener(gm.ToLobby);

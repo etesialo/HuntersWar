@@ -282,17 +282,9 @@ namespace Archer
             if (string.IsNullOrEmpty(selected)) return;
             SaveData.SelectedHero = selected;
             sortieButton.interactable = false;
-            StartCoroutine(SortieRoutine());
-        }
-
-        /// <summary>화면을 먼저 어둡게 덮은 다음 창을 닫아야 그 사이 로비 화면이 비치지 않음</summary>
-        System.Collections.IEnumerator SortieRoutine()
-        {
+            // 구름(또는 페이드)이 화면을 다 덮은 뒤에 창을 닫아야 그 사이 로비 화면이 비치지 않음
             ui.fade.transform.SetAsLastSibling();
-            yield return ui.Fade(1f, 0.25f);
-            Close(heroPanel);
-            Close(stagePanel);
-            gm.StartRun();
+            gm.StartRun(() => { Close(heroPanel); Close(stagePanel); });
         }
 
         // ───────── 3D 미리보기 ─────────

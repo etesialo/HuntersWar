@@ -11,6 +11,8 @@ namespace Archer
         public Projectile enemyBullet;
         [Tooltip("로비 → 스테이지 → 캐릭터 선택 화면 데이터 (비면 전투 시작 버튼이 바로 전투로)")]
         public LobbyData lobby;
+        [Tooltip("스테이지 진입 때 화면을 덮었다 걷히는 구름 그림들 (섞어서 씀)")]
+        public Sprite[] clouds;
         public Pickup expGem;
         public Pickup coin;
         public Angel angel;
