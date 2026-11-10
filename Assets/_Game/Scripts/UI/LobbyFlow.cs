@@ -1,0 +1,394 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Archer
+{
+    /// <summary>
+    /// 로비 [전투 시작] → ① 스테이지(챕터) 화면 → ② 캐릭터 선택 화면 → [출전] → 전투.
+    /// 두 화면은 처음 열 때 코드로 만든다 (UiSkin 그림/글꼴 사용). 데이터는 GameConfig.lobby (LobbyData).
+    /// </summary>
+    public class LobbyFlow : MonoBehaviour
+    {
+        UIManager ui;
+        GameManager gm;
+        LobbyData data;
+        UiSkin skin;
+
+        GameObject stagePanel, heroPanel;
+        Image stageBg, stageDim, heroFull;
+        Text stageTitle, stageLock, stageHint, heroName, heroTitle, heroDesc;
+        Button enterButton, prevButton, nextButton, sortieButton;
+        readonly List<(HeroDef def, Image frame, Image lockDim, Text lockText)> cards = new();
+        int chapter;
+        string selected;
+
+        static readonly Color Navy = new(0.06f, 0.08f, 0.18f, 1f);
+        static readonly Color Gold = new(1f, 0.84f, 0.38f);
+
+        public void Init(UIManager owner, GameManager manager)
+        {
+            ui = owner;
+            gm = manager;
+            data = manager.config.lobby;
+            skin = owner.skin;
+        }
+
+        // ───────── ① 스테이지 화면 ─────────
+
+        public void ShowStage()
+        {
+            if (!data || data.chapters == null || data.chapters.Length == 0) { gm.StartRun(); return; }
+            if (!stagePanel) BuildStage();
+            chapter = Mathf.Clamp(SaveData.SelectedChapter, 0, data.chapters.Length - 1);
+            RefreshStage();
+            Open(stagePanel);
+        }
+
+        void BuildStage()
+        {
+            stagePanel = Panel("StagePanel", Navy);
+            var root = stagePanel.transform;
+
+            // 배경: 섬 그림을 화면에 꽉 차게 (비율 유지, 넘치는 쪽은 잘림)
+            stageBg = Img(root, "Island", null, Vector2.zero, Vector2.zero);
+            Stretch(stageBg.rectTransform);
+            var fit = stageBg.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fit.aspectRatio = 9f / 16f;
+            var tap = stageBg.gameObject.AddComponent<Button>();
+            tap.transition = Selectable.Transition.None;
+            tap.onClick.AddListener(EnterChapter);
+
+            stageDim = Img(root, "LockDim", null, Vector2.zero, Vector2.zero);
+            Stretch(stageDim.rectTransform);
+            stageDim.color = new Color(0.02f, 0.03f, 0.08f, 0.72f);
+            stageDim.raycastTarget = false;
+
+            // 위쪽: 챕터 제목 배너
+            var banner = Img(root, "TitleBanner", skin ? skin.banner : null, new Vector2(0f, 700f), new Vector2(760f, 260f), Top);
+            stageTitle = Txt(banner.transform, "Title", "", 66, Gold, Vector2.zero, new Vector2(560f, 120f));
+
+            // 가운데: 잠김 안내
+            stageLock = Txt(root, "Lock", "", 60, Color.white, new Vector2(0f, 0f), new Vector2(760f, 200f));
+            stageLock.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+
+            // 좌우 화살표
+            prevButton = Btn(root, "Prev", "<", skin ? skin.buttonNavy : null, new Vector2(-340f, 0f), new Vector2(110f, 140f), 64);
+            nextButton = Btn(root, "Next", ">", skin ? skin.buttonNavy : null, new Vector2(340f, 0f), new Vector2(110f, 140f), 64);
+            prevButton.onClick.AddListener(() => { chapter = Mathf.Max(0, chapter - 1); RefreshStage(); });
+            nextButton.onClick.AddListener(() => { chapter = Mathf.Min(data.chapters.Length - 1, chapter + 1); RefreshStage(); });
+
+            // 아래쪽: 안내 글 + 입장 버튼 + 뒤로
+            stageHint = Txt(root, "Hint", "섬을 눌러 입장", 40, Color.white, new Vector2(0f, -560f), new Vector2(800f, 70f));
+            stageHint.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+            enterButton = Btn(root, "Enter", "입장", skin ? skin.buttonGold : null, new Vector2(0f, -700f), new Vector2(520f, 165f), 62);
+            enterButton.onClick.AddListener(EnterChapter);
+            var back = Btn(root, "Back", "뒤로", skin ? skin.buttonNavy : null, new Vector2(110f, -110f), new Vector2(200f, 110f), 40, new Vector2(0f, 1f));
+            back.onClick.AddListener(() => Close(stagePanel));
+        }
+
+        void RefreshStage()
+        {
+            var c = data.chapters[chapter];
+            SaveData.SelectedChapter = chapter;
+            stageBg.sprite = c.island;
+            stageBg.color = c.island ? Color.white : new Color(0.1f, 0.3f, 0.5f);
+            stageTitle.text = $"{c.number}  {c.displayName}";
+            stageDim.enabled = !c.unlocked;
+            stageLock.text = c.unlocked ? "" : "잠김\n" + c.lockText;
+            stageHint.enabled = c.unlocked;
+            enterButton.interactable = c.unlocked;
+            prevButton.gameObject.SetActive(chapter > 0);
+            nextButton.gameObject.SetActive(chapter < data.chapters.Length - 1);
+        }
+
+        void EnterChapter()
+        {
+            if (!data.chapters[chapter].unlocked) return;
+            Sound.Play(Sfx.Button);
+            ShowHeroes();
+        }
+
+        // ───────── ② 캐릭터 선택 화면 ─────────
+
+        void ShowHeroes()
+        {
+            if (!heroPanel) BuildHeroes();
+            selected = SaveData.SelectedHero;
+            var cur = data.Hero(selected);
+            if (cur == null || !cur.unlocked)
+                foreach (var h in data.heroes) if (h.unlocked) { cur = h; break; }
+            Select(cur);
+            Open(heroPanel);
+        }
+
+        void BuildHeroes()
+        {
+            heroPanel = Panel("HeroPanel", new Color(0.09f, 0.1f, 0.22f, 1f));
+            var root = heroPanel.transform;
+
+            // 배경 그림 (화면 꽉 차게, 비율 유지) — 가운데 단상 위에 캐릭터가 섬
+            if (data.heroSelectBg)
+            {
+                var bg = Img(root, "Bg", data.heroSelectBg, Vector2.zero, Vector2.zero);
+                Stretch(bg.rectTransform);
+                var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fit.aspectRatio = data.heroSelectBg.rect.width / data.heroSelectBg.rect.height;
+            }
+
+            // 위: 제목 리본
+            // 리본 그림은 늘리지 않음 (원래 비율 그대로)
+            var banner = Img(root, "TitleBanner", skin ? skin.banner : null, new Vector2(0f, 835f), new Vector2(560f, 190f));
+            if (skin && skin.banner) banner.preserveAspect = true; else banner.color = new Color(0f, 0f, 0f, 0.4f);
+            Txt(banner.transform, "Text", "캐릭터 선택", 50, Gold, new Vector2(0f, 4f), new Vector2(420f, 90f));
+
+            // 가운데: 단상 위 전신 (발끝이 화면 가운데쯤)
+            // 발밑 그림자 (부드러운 타원) — 캐릭터보다 먼저 만들어 뒤에 깔림
+            var shadow = Img(root, "FootShadow", SoftEllipse(), new Vector2(0f, 72f), new Vector2(380f, 100f));
+            // 곱하기 블렌드: 돌판 색을 살짝 어둡게 (보랏빛), 가장자리는 넓게 흐려짐
+            shadow.material = Resources.Load<Material>("UI_ShadowMultiply");
+            shadow.color = new Color(0.42f, 0.36f, 0.52f, 0.75f);
+
+            heroFull = Img(root, "FullBody", null, new Vector2(0f, 408f), new Vector2(540f, 680f)); // 발바닥이 배경 돌판 가운데(y≈68)
+            heroFull.preserveAspect = true;
+
+            // 이름표 + 설명
+            var plate = Img(root, "NamePlate", skin ? skin.pill : null, new Vector2(0f, -60f), new Vector2(560f, 110f));
+            if (skin && skin.pill) FitSliced(plate, 110f); else plate.color = new Color(0f, 0f, 0f, 0.55f);
+            heroName = Txt(plate.transform, "Name", "", 56, Gold, new Vector2(0f, 4f), new Vector2(520f, 90f));
+            heroTitle = Txt(root, "Title", "", 30, new Color(0.75f, 0.85f, 1f), new Vector2(0f, -140f), new Vector2(800f, 50f));
+            heroDesc = Txt(root, "Desc", "", 30, Color.white, new Vector2(0f, -205f), new Vector2(820f, 90f));
+            heroDesc.supportRichText = true;
+            var sh = heroDesc.gameObject.AddComponent<Shadow>(); sh.effectDistance = new Vector2(2f, -2f);
+
+            // 아래: 캐릭터 카드 판
+            var tray = Img(root, "CardTray", skin ? skin.panel : null, new Vector2(0f, -440f), new Vector2(940f, 330f));
+            if (skin && skin.panel) tray.type = Image.Type.Sliced; else tray.color = new Color(0f, 0f, 0f, 0.45f);
+            const int Cols = 4;
+            const float W = 190f, H = 230f, Gap = 18f;
+            float x0 = -(Cols - 1) * (W + Gap) * 0.5f;
+            for (int i = 0; i < data.heroes.Length; i++)
+            {
+                var h = data.heroes[i];
+                var pos = new Vector2(x0 + (i % Cols) * (W + Gap), -440f - (i / Cols) * (H + Gap));
+                var frame = Img(root, "Card_" + h.id, skin ? skin.card : null, pos, new Vector2(W, H));
+                const float Ppu = 2.2f; // 카드 테두리 그림을 카드 크기에 맞게 얇게
+                if (skin && skin.card) { frame.type = Image.Type.Sliced; frame.pixelsPerUnitMultiplier = Ppu; }
+                frame.raycastTarget = true; // 눌러야 고를 수 있음
+
+                // 테두리 안쪽 창: 여기 밖으로 나간 그림은 잘림
+                var window = new GameObject("Window", typeof(RectTransform), typeof(RectMask2D)) { layer = 5 };
+                window.transform.SetParent(frame.transform, false);
+                Place((RectTransform)window.transform, Vector2.zero, new Vector2(W - 22f, H - 50f));
+
+                // 얼굴: 창을 꽉 채우고(비율 유지) 넘치는 쪽은 잘림
+                var face = Img(window.transform, "Face", h.portrait, Vector2.zero, Vector2.zero);
+                Stretch(face.rectTransform);
+                if (h.portrait)
+                {
+                    var ff = face.gameObject.AddComponent<AspectRatioFitter>();
+                    ff.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                    ff.aspectRatio = h.portrait.rect.width / h.portrait.rect.height;
+                }
+                else face.color = new Color(0.2f, 0.22f, 0.35f);
+
+                // 이름: 창 아래쪽에 글자만 (테두리로 읽히게)
+                var nameText = Txt(window.transform, "Name", h.displayName, 28, Color.white, Vector2.zero, new Vector2(W, 42f));
+                var nrt = nameText.rectTransform;
+                nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 0f);
+                nrt.pivot = new Vector2(0.5f, 0f);
+                nrt.anchoredPosition = new Vector2(0f, 2f);
+                var ol = nameText.gameObject.AddComponent<Outline>();
+                ol.effectColor = new Color(0.05f, 0.05f, 0.15f, 0.9f); ol.effectDistance = new Vector2(2f, -2f);
+                nameText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0f, -3f);
+
+                var dim = Img(window.transform, "Lock", null, Vector2.zero, Vector2.zero);
+                Stretch(dim.rectTransform);
+                dim.color = new Color(0f, 0f, 0f, 0.55f);
+                var lt = Txt(dim.transform, "LockText", h.lockText, 28, Color.white, Vector2.zero, new Vector2(W, 80f));
+
+                // 테두리를 맨 위에 한 번 더 (가운데는 비움) → 그림이 테두리 아래로 깔끔히 들어감
+                if (skin && skin.card)
+                {
+                    var border = Img(frame.transform, "Border", skin.card, Vector2.zero, Vector2.zero);
+                    Stretch(border.rectTransform);
+                    border.type = Image.Type.Sliced; border.fillCenter = false; border.pixelsPerUnitMultiplier = Ppu;
+                }
+                dim.gameObject.SetActive(!h.unlocked);
+                var btn = frame.gameObject.AddComponent<Button>();
+                var def = h;
+                btn.onClick.AddListener(() => { Sound.Play(Sfx.Button); Select(def); });
+                cards.Add((h, frame, dim, lt));
+            }
+
+            sortieButton = Btn(root, "Sortie", "출전", skin ? skin.buttonGold : null, new Vector2(120f, -790f), new Vector2(440f, 160f), 60);
+            sortieButton.onClick.AddListener(Sortie);
+            var back = Btn(root, "Back", "뒤로", skin ? skin.buttonNavy : null, new Vector2(-250f, -790f), new Vector2(220f, 140f), 42);
+            back.onClick.AddListener(() => Close(heroPanel));
+        }
+
+        void Select(HeroDef h)
+        {
+            if (h == null) return;
+            heroFull.sprite = h.fullBody ? h.fullBody : h.portrait;
+            heroFull.color = h.unlocked ? Color.white : new Color(0.25f, 0.25f, 0.3f, 1f);
+            heroFull.enabled = heroFull.sprite;
+            heroName.text = h.displayName;
+            heroTitle.text = h.title;
+            heroDesc.text = h.unlocked ? h.description : h.description + "\n\n<color=#FFD36A>" + h.lockText + "</color>";
+            heroDesc.supportRichText = true;
+            if (h.unlocked) selected = h.id;
+            sortieButton.interactable = h.unlocked;
+            foreach (var c in cards)
+            {
+                bool on = c.def == h;
+                c.frame.color = on ? Gold : Color.white;
+                var border = c.frame.transform.Find("Border");
+                if (border) border.GetComponent<Image>().color = on ? Gold : Color.white;
+                c.frame.transform.localScale = Vector3.one * (on ? 1.08f : 1f);
+            }
+        }
+
+        void Sortie()
+        {
+            if (string.IsNullOrEmpty(selected)) return;
+            SaveData.SelectedHero = selected;
+            sortieButton.interactable = false;
+            StartCoroutine(SortieRoutine());
+        }
+
+        /// <summary>화면을 먼저 어둡게 덮은 다음 창을 닫아야 그 사이 로비 화면이 비치지 않음</summary>
+        System.Collections.IEnumerator SortieRoutine()
+        {
+            ui.fade.transform.SetAsLastSibling();
+            yield return ui.Fade(1f, 0.25f);
+            Close(heroPanel);
+            Close(stagePanel);
+            gm.StartRun();
+        }
+
+        // ───────── 공통 ─────────
+
+        void Open(GameObject panel)
+        {
+            panel.SetActive(true);
+            panel.transform.SetAsLastSibling(); // 로비 패널보다 위 (출전할 땐 닫은 뒤 페이드가 돈다)
+        }
+
+        void Close(GameObject panel)
+        {
+            if (panel) panel.SetActive(false);
+        }
+
+        static readonly Vector2 Center = new(0.5f, 0.5f);
+        static readonly Vector2 Top = new(0.5f, 1f);
+
+        GameObject Panel(string name, Color bg)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image)) { layer = 5 };
+            go.transform.SetParent(ui.canvas.transform, false);
+            Stretch((RectTransform)go.transform);
+            var img = go.GetComponent<Image>();
+            img.color = bg;
+            img.raycastTarget = true;
+            go.AddComponent<RectMask2D>();
+            go.SetActive(false);
+            return go;
+        }
+
+        static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+
+        static RectTransform Place(RectTransform rt, Vector2 pos, Vector2 size, Vector2? anchor = null)
+        {
+            var a = anchor ?? Center;
+            rt.anchorMin = rt.anchorMax = a;
+            rt.pivot = Center;
+            // 위/아래에 붙인 것은 그 가장자리 기준 위치로
+            rt.anchoredPosition = a == Top ? new Vector2(pos.x, pos.y - 960f) : pos;
+            rt.sizeDelta = size;
+            return rt;
+        }
+
+        Image Img(Transform parent, string name, Sprite s, Vector2 pos, Vector2 size, Vector2? anchor = null)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image)) { layer = 5 };
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = s;
+            img.raycastTarget = false;
+            Place((RectTransform)go.transform, pos, size, anchor);
+            return img;
+        }
+
+        static Sprite softEllipse;
+
+        /// <summary>가운데가 진하고 가장자리로 갈수록 투명해지는 동그라미 (그림자용, 한 번만 만듦)</summary>
+        static Sprite SoftEllipse()
+        {
+            if (softEllipse) return softEllipse;
+            const int N = 128;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - d);
+                    a = a * a; // 가운데부터 가장자리까지 넓게 흐려짐 (페더 크게)
+                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            softEllipse = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
+            return softEllipse;
+        }
+
+        /// <summary>좌우만 9분할된 그림(알약/버튼)을 낮게 쓸 때 양끝 장식이 세로로 찌그러지지 않게 같은 비율로 줄임</summary>
+        static void FitSliced(Image img, float height)
+        {
+            img.type = Image.Type.Sliced;
+            if (img.sprite && height > 0f) img.pixelsPerUnitMultiplier = Mathf.Max(1f, img.sprite.rect.height / height);
+        }
+
+        Text Txt(Transform parent, string name, string text, int size, Color c, Vector2 pos, Vector2 box)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text)) { layer = 5 };
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = skin && skin.font ? skin.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.text = text;
+            t.fontSize = size;
+            t.color = c;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            Place((RectTransform)go.transform, pos, box);
+            return t;
+        }
+
+        Button Btn(Transform parent, string name, string label, Sprite s, Vector2 pos, Vector2 size, int fontSize, Vector2? anchor = null)
+        {
+            var img = Img(parent, name, s, pos, size);
+            if (anchor.HasValue)
+            {
+                var rt = img.rectTransform;
+                rt.anchorMin = rt.anchorMax = anchor.Value;
+                rt.anchoredPosition = pos;
+            }
+            if (s) FitSliced(img, size.y); else img.color = new Color(0.2f, 0.25f, 0.45f);
+            img.raycastTarget = true;
+            var b = img.gameObject.AddComponent<Button>();
+            var t = Txt(img.transform, "Label", label, fontSize, s == (skin ? skin.buttonGold : null) ? new Color(0.28f, 0.1f, 0f) : Color.white, Vector2.zero, size);
+            if (name != "Prev" && name != "Next") b.onClick.AddListener(() => Sound.Play(Sfx.Button));
+            return b;
+        }
+    }
+}

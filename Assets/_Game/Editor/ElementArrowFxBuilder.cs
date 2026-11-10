@@ -106,11 +106,13 @@ namespace Archer.EditorTools
             // 텍스처 1024 x 159 (약 6.4:1). 조금 두툼하게
             var streak = go.transform.Find("Streak");
             streak.GetComponent<Renderer>().sharedMaterial = gustMat;
-            streak.localScale = new Vector3(3.0f, 0.6f, 1f);
-            streak.localPosition = new Vector3(0f, 0.02f, -1.0f);
+            // 바람 줄기는 가늘게: 화살 축을 따라 감기는 회오리(WindSpiralTrail)가 주인공
+            streak.localScale = new Vector3(2.6f, 0.32f, 1f);
+            streak.localPosition = new Vector3(0f, 0.02f, -0.9f);
             fx.streak = streak;
 
-            Recolor(go.transform.Find("Sparkles"), new Color(0.9f, 1f, 0.95f, 0.8f), new Color(0.6f, 1f, 0.85f, 0.6f));
+            Remove(go, "Sparkles"); // 방울 입자는 에너지탄처럼 보여서 뺌
+            go.AddComponent<WindSpiralTrail>();
             var te = go.GetComponent<TrailEmitter>();
             if (te && trail) te.prefab = trail;
             return fx;

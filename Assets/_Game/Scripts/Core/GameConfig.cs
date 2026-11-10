@@ -9,6 +9,8 @@ namespace Archer
         public PlayerController player;
         public Projectile arrow;
         public Projectile enemyBullet;
+        [Tooltip("로비 → 스테이지 → 캐릭터 선택 화면 데이터 (비면 전투 시작 버튼이 바로 전투로)")]
+        public LobbyData lobby;
         public Pickup expGem;
         public Pickup coin;
         public Angel angel;

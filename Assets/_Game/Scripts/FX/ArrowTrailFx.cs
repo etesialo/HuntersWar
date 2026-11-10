@@ -40,6 +40,7 @@ namespace Archer
             }
             foreach (var t in GetComponentsInChildren<TrailRenderer>()) t.Clear();
             foreach (var e in GetComponentsInChildren<ElectricTrail>()) e.ResetTrail();
+            foreach (var w in GetComponentsInChildren<WindSpiralTrail>()) w.ResetTrail();
             foreach (var ps in GetComponentsInChildren<ParticleSystem>())
             {
                 ps.Clear(false);

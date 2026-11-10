@@ -12,6 +12,22 @@ namespace Archer
         public static int TotalKills => PlayerPrefs.GetInt(KKills, 0);
         public static int Runs => PlayerPrefs.GetInt(KRuns, 0);
 
+        const string KHero = "save.hero", KChapter = "save.chapter";
+
+        /// <summary>캐릭터 선택 화면에서 고른 영웅 id</summary>
+        public static string SelectedHero
+        {
+            get => PlayerPrefs.GetString(KHero, "");
+            set { PlayerPrefs.SetString(KHero, value); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>스테이지 화면에서 보고 있던 챕터 (0부터)</summary>
+        public static int SelectedChapter
+        {
+            get => PlayerPrefs.GetInt(KChapter, 0);
+            set { PlayerPrefs.SetInt(KChapter, value); PlayerPrefs.Save(); }
+        }
+
         /// <summary>런 결과 반영. 최고 기록을 넘었으면 true</summary>
         public static bool Commit(int stage, int kills, int coins)
         {

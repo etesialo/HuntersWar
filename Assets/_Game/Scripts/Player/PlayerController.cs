@@ -59,6 +59,22 @@ namespace Archer
         static readonly Collider[] orbBuf = new Collider[8];
         float orbAngle;
 
+        /// <summary>
+        /// 고른 영웅 모델로 바꾼다: Model 아래 자식 중 이름이 같은 것만 켜고 나머지 캐릭터 모델은 끈다.
+        /// 그런 자식이 없으면 그대로 둔다. 렌더러/애니메이션 참조도 다시 잡는다.
+        /// </summary>
+        public void ApplyHero(string modelName)
+        {
+            if (string.IsNullOrEmpty(modelName) || model == null) return;
+            var want = model.Find(modelName);
+            if (!want) return;
+            foreach (Transform c in model)
+                if (c.GetComponentInChildren<CharacterAnim>(true)) c.gameObject.SetActive(c == want);
+            renderers = model.GetComponentsInChildren<Renderer>();
+            anim = model.GetComponentInChildren<CharacterAnim>();
+            if (anim) anim.ResetState();
+        }
+
         public void Init(VirtualJoystick joy)
         {
             joystick = joy;

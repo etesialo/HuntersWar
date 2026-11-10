@@ -188,7 +188,17 @@ namespace Archer
             // 결과 화면이 있으면 게임오버의 두 번째 버튼은 "포기 → 결과"
             gameOverRetryButton.onClick.AddListener(HasResult ? gm.GiveUp : gm.Restart);
             clearRetryButton.onClick.AddListener(gm.Restart);
-            if (lobbyStartButton) lobbyStartButton.onClick.AddListener(gm.StartRun);
+            if (lobbyStartButton)
+            {
+                // 로비 데이터가 있으면: 전투 시작 → 스테이지 화면 → 캐릭터 선택 → 출전
+                if (gm.config.lobby)
+                {
+                    var flow = gameObject.GetComponent<LobbyFlow>() ?? gameObject.AddComponent<LobbyFlow>();
+                    flow.Init(this, gm);
+                    lobbyStartButton.onClick.AddListener(flow.ShowStage);
+                }
+                else lobbyStartButton.onClick.AddListener(gm.StartRun);
+            }
             if (resultRetryButton) resultRetryButton.onClick.AddListener(gm.Retry);
             if (resultLobbyButton) resultLobbyButton.onClick.AddListener(gm.ToLobby);
             // 모든 버튼 클릭음 (스킬 카드는 고르는 소리가 따로 남)

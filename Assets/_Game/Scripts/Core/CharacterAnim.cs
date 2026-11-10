@@ -15,11 +15,16 @@ namespace Archer
 
         [Tooltip("공격 모션을 끝까지 안 보고 이동/대기로 돌아가는 최대 시간")]
         public float attackHold = 0.45f;
+        [Tooltip("공격 클립을 이 지점부터 재생 (0~1, 클립 길이에 대한 비율). 앞의 준비 동작을 건너뛰고 바로 겨누기")]
+        [Range(0f, 1f)] public float attackStartNormalized;
+        [Tooltip("공격하는 동안 모델을 Y 축으로 이만큼 돌림 (옆으로 서서 쏘는 활 모션을 정면으로 맞출 때)")]
+        public float attackYaw;
 
         Animator anim;
         int current;
         bool moving, dead;
         float attackTimer;
+        float yawWeight;
 
         void Awake()
         {
@@ -54,7 +59,8 @@ namespace Archer
         public void Attack()
         {
             if (dead || !anim) return;
-            anim.CrossFadeInFixedTime(AttackId, 0.05f, 0, 0f);
+            if (attackStartNormalized > 0f) anim.CrossFade(AttackId, 0.05f, 0, attackStartNormalized);
+            else anim.CrossFadeInFixedTime(AttackId, 0.05f, 0, 0f);
             current = AttackId;
             attackTimer = attackHold;
         }
@@ -68,6 +74,15 @@ namespace Archer
             current = DieId;
         }
 
+        /// <summary>공격 중에만 모델을 attackYaw 만큼 부드럽게 돌렸다가 되돌림</summary>
+        void UpdateYaw()
+        {
+            if (attackYaw == 0f) return;
+            float target = !dead && attackTimer > 0f ? 1f : 0f;
+            yawWeight = Mathf.MoveTowards(yawWeight, target, Time.deltaTime * 12f);
+            transform.localRotation = Quaternion.Euler(0f, attackYaw * yawWeight, 0f);
+        }
+
         public void ResetState()
         {
             dead = false;
@@ -77,6 +92,7 @@ namespace Archer
 
         void Update()
         {
+            UpdateYaw();
             if (dead || !anim) return;
             if (attackTimer > 0f)
             {

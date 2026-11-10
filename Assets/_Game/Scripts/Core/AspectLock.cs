@@ -25,6 +25,17 @@ namespace Archer
 
         void Apply()
         {
+            ApplyRect();
+            // URP 카메라 스택(UI 전용 오버레이 카메라)도 같은 9:16 영역을 쓰게 맞춤
+            // (안 맞추면 캔버스 크기가 화면 전체 비율로 계산돼 UI가 늘어지고 터치 위치도 어긋남)
+            var data = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (data != null)
+                foreach (var c in data.cameraStack)
+                    if (c) c.rect = cam.rect;
+        }
+
+        void ApplyRect()
+        {
             lastW = Screen.width;
             lastH = Screen.height;
             if (lastW <= 0 || lastH <= 0) return;

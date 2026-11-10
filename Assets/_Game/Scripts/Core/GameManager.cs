@@ -62,11 +62,21 @@ namespace Archer
             StartCoroutine(ui.Fade(0f, 0.5f));
         }
 
-        /// <summary>로비의 전투 시작 버튼</summary>
+        /// <summary>로비의 전투 시작 (스테이지/캐릭터 선택 화면이 있으면 거기서 출전할 때 부름)</summary>
         public void StartRun()
         {
             if (State != GameState.Lobby) return;
+            ApplySelectedHero();
             StartCoroutine(StartRunRoutine());
+        }
+
+        /// <summary>캐릭터 선택 화면에서 고른 영웅 모델로 바꿈 (잠긴 영웅이면 무시)</summary>
+        public void ApplySelectedHero()
+        {
+            var lobby = config.lobby;
+            if (!lobby || Player == null) return;
+            var h = lobby.Hero(SaveData.SelectedHero);
+            if (h != null && h.unlocked) Player.ApplyHero(h.modelName);
         }
 
         IEnumerator StartRunRoutine()
