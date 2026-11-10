@@ -21,6 +21,15 @@ namespace Archer
             set { PlayerPrefs.SetString(KHero, value); PlayerPrefs.Save(); }
         }
 
+        /// <summary>영웅마다 고른 스킨 id ("" = 기본 모습)</summary>
+        public static string SelectedSkin(string heroId) => PlayerPrefs.GetString("save.skin." + heroId, "");
+
+        public static void SetSelectedSkin(string heroId, string skinId)
+        {
+            PlayerPrefs.SetString("save.skin." + heroId, skinId ?? "");
+            PlayerPrefs.Save();
+        }
+
         /// <summary>스테이지 화면에서 보고 있던 챕터 (0부터)</summary>
         public static int SelectedChapter
         {

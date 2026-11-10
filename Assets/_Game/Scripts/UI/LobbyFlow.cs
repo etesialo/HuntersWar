@@ -25,6 +25,8 @@ namespace Archer
 
         // 3D 미리보기: 화면 밖(아래 멀리)에 모델을 세우고 전용 카메라로 찍어 RawImage 로 보여줌
         RawImage heroModelView;
+        RectTransform skinRow;
+        readonly List<(string id, Image img)> skinChips = new();
         DragRotate modelDrag;
         Transform previewRoot, previewTurntable;
         Camera previewCam;
@@ -249,7 +251,8 @@ namespace Archer
             heroFull.color = h.unlocked ? Color.white : new Color(0.25f, 0.25f, 0.3f, 1f);
             heroFull.enabled = heroFull.sprite;
             // 해금된 영웅은 실제 3D 모델을 돌려서 보여줌 (없으면 2D 원화)
-            bool show3D = h.unlocked && ShowPreview(h.modelName);
+            bool show3D = h.unlocked && ShowPreview(h.ModelFor(SaveData.SelectedSkin(h.id)));
+            BuildSkinChips(h);
             heroModelView.enabled = show3D;
             if (show3D) heroFull.enabled = false;
             heroName.text = h.displayName;
@@ -276,6 +279,61 @@ namespace Archer
             // 구름(또는 페이드)이 화면을 다 덮은 뒤에 창을 닫아야 그 사이 로비 화면이 비치지 않음
             ui.fade.transform.SetAsLastSibling();
             gm.StartRun(() => { Close(heroPanel); Close(stagePanel); });
+        }
+
+        // ───────── 스킨 고르기 (오른쪽 세로 버튼) ─────────
+
+        void BuildSkinChips(HeroDef h)
+        {
+            if (!skinRow)
+            {
+                var go = new GameObject("SkinRow", typeof(RectTransform)) { layer = 5 };
+                go.transform.SetParent(heroPanel.transform, false);
+                skinRow = (RectTransform)go.transform;
+                Place(skinRow, new Vector2(400f, 470f), new Vector2(200f, 400f));
+            }
+            foreach (Transform c in skinRow) Destroy(c.gameObject);
+            skinChips.Clear();
+            bool any = h.unlocked && h.skins != null && h.skins.Length > 0;
+            skinRow.gameObject.SetActive(any);
+            if (!any) return;
+
+            var title = Txt(skinRow, "Label", "스킨", 30, Gold, new Vector2(0f, 170f), new Vector2(200f, 50f));
+            title.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0.1f, 0.8f);
+            AddSkinChip(h, "", "기본", 0);
+            for (int i = 0; i < h.skins.Length; i++)
+                if (h.skins[i] != null) AddSkinChip(h, h.skins[i].id, h.skins[i].unlocked ? h.skins[i].displayName : "잠김", i + 1, h.skins[i].unlocked);
+            RefreshSkinChips(h);
+        }
+
+        void AddSkinChip(HeroDef h, string skinId, string label, int index, bool unlocked = true)
+        {
+            var b = Btn(skinRow, "Skin_" + (skinId == "" ? "default" : skinId), label, skin ? skin.buttonNavy : null,
+                new Vector2(0f, 100f - index * 90f), new Vector2(190f, 80f), 30);
+            b.interactable = unlocked;
+            b.onClick.AddListener(() =>
+            {
+                SaveData.SetSelectedSkin(h.id, skinId);
+                ShowPreview(h.ModelFor(skinId));
+                RefreshSkinChips(h);
+            });
+            skinChips.Add((skinId, b.GetComponent<Image>()));
+        }
+
+        void RefreshSkinChips(HeroDef h)
+        {
+            var cur = h.Skin(SaveData.SelectedSkin(h.id));
+            string curId = cur != null ? cur.id : "";
+            foreach (var (id, img) in skinChips)
+            {
+                bool on = id == curId;
+                // 고른 스킨은 금색 버튼 + 진한 글씨, 나머지는 남색 버튼 + 흰 글씨
+                if (skin) img.sprite = on ? skin.buttonGold : skin.buttonNavy;
+                img.color = Color.white;
+                img.transform.localScale = Vector3.one * (on ? 1.06f : 1f);
+                var label = img.GetComponentInChildren<Text>();
+                if (label) label.color = on ? new Color(0.28f, 0.1f, 0f) : Color.white;
+            }
         }
 
         // ───────── 3D 미리보기 ─────────

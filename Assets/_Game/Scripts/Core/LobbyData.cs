@@ -16,6 +16,32 @@ namespace Archer
         public bool unlocked = true;
         [Tooltip("잠겼을 때 카드에 쓰는 글")] public string lockText = "잠김";
         public Color cardColor = new(0.35f, 0.55f, 0.95f);
+        [Tooltip("기본 모습 말고 고를 수 있는 스킨들")] public SkinDef[] skins;
+
+        /// <summary>id 로 스킨 찾기 (없거나 잠겼으면 null → 기본 모습)</summary>
+        public SkinDef Skin(string skinId)
+        {
+            if (skins == null || string.IsNullOrEmpty(skinId)) return null;
+            foreach (var s in skins) if (s != null && s.id == skinId && s.unlocked) return s;
+            return null;
+        }
+
+        /// <summary>고른 스킨까지 반영한 모델 이름</summary>
+        public string ModelFor(string skinId)
+        {
+            var s = Skin(skinId);
+            return s != null && !string.IsNullOrEmpty(s.modelName) ? s.modelName : modelName;
+        }
+    }
+
+    /// <summary>영웅의 다른 모습 (모델만 바뀜, 능력은 같음)</summary>
+    [System.Serializable]
+    public class SkinDef
+    {
+        public string id = "skin";
+        public string displayName = "스킨";
+        [Tooltip("Player 프리팹 Model 아래 자식 이름")] public string modelName = "";
+        public bool unlocked = true;
     }
 
     /// <summary>스테이지 화면에 나오는 챕터(테마) 하나</summary>

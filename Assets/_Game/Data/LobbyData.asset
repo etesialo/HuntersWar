@@ -25,6 +25,11 @@ MonoBehaviour:
     unlocked: 1
     lockText: "\uC7A0\uAE40"
     cardColor: {r: 0.9, g: 0.45, b: 0.3, a: 1}
+    skins:
+    - id: street
+      displayName: "\uC2A4\uD2B8\uB9AC\uD2B8"
+      modelName: HeroStreet
+      unlocked: 1
   - id: lia
     displayName: "\uC138\uC2E4"
     title: "\uAE43\uD138 \uBAA8\uC790\uC758 \uAD81\uC218"
@@ -36,6 +41,11 @@ MonoBehaviour:
     unlocked: 1
     lockText: "\uC900\uBE44 \uC911"
     cardColor: {r: 0.3, g: 0.75, b: 0.8, a: 1}
+    skins:
+    - id: candy
+      displayName: "\uCE94\uB514"
+      modelName: HeroineCandy
+      unlocked: 1
   - id: locked3
     displayName: ???
     title: 
@@ -46,6 +56,7 @@ MonoBehaviour:
     unlocked: 0
     lockText: "\uC7A0\uAE40"
     cardColor: {r: 0.35, g: 0.55, b: 0.95, a: 1}
+    skins: []
   - id: locked4
     displayName: ???
     title: 
@@ -56,6 +67,7 @@ MonoBehaviour:
     unlocked: 0
     lockText: "\uC7A0\uAE40"
     cardColor: {r: 0.35, g: 0.55, b: 0.95, a: 1}
+    skins: []
   chapters:
   - number: 1
     displayName: "\uAC00\uC744 \uC232"

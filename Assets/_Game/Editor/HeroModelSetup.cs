@@ -16,9 +16,13 @@ namespace Archer.EditorTools
     public static class HeroModelSetup
     {
         /// <summary>캐릭터 하나 설정 (GLB 폴더/파일 접두어/프리팹 안 이름/컨트롤러/머티리얼)</summary>
+        enum BowStyle { Wood, Candy, Street }
+
         class Spec
         {
             public string dir, prefix, child, controller, material, label;
+            /// <summary>활 모양: 기본 나무 / 캔디(지팡이사탕) / 스트리트(검정+형광)</summary>
+            public BowStyle bow = BowStyle.Wood;
             public bool defaultActive;
         }
 
@@ -26,6 +30,19 @@ namespace Archer.EditorTools
             controller = "Assets/_Game/Art/Controllers/Hero.controller", material = "Assets/_Game/Art/Characters/Hero/M_Hero.mat", label = "루크", defaultActive = true };
         static readonly Spec Lia = new() { dir = "Assets/_Game/Art/Characters/Heroine", prefix = "Heroine", child = "Heroine",
             controller = "Assets/_Game/Art/Controllers/Heroine.controller", material = "Assets/_Game/Art/Characters/Heroine/M_Heroine.mat", label = "세실", defaultActive = false };
+
+        // 스킨: 같은 방식으로 Player 프리팹 Model 아래 자식으로 들어가고, 기본은 꺼 둠
+        static readonly Spec LukeStreet = new() { dir = "Assets/_Game/Art/Characters/HeroStreet", prefix = "HeroStreet", child = "HeroStreet",
+            controller = "Assets/_Game/Art/Controllers/HeroStreet.controller", material = "Assets/_Game/Art/Characters/HeroStreet/M_HeroStreet.mat", label = "루크 스트리트 스킨", defaultActive = false, bow = BowStyle.Street };
+        static readonly Spec CecilCandy = new() { dir = "Assets/_Game/Art/Characters/HeroineCandy", prefix = "HeroineCandy", child = "HeroineCandy",
+            controller = "Assets/_Game/Art/Controllers/HeroineCandy.controller", material = "Assets/_Game/Art/Characters/HeroineCandy/M_HeroineCandy.mat", label = "세실 캔디 스킨", defaultActive = false, bow = BowStyle.Candy };
+
+        [MenuItem("Archer/스킨 모델 추가 (루크 스트리트 · 세실 캔디)", false, 31)]
+        public static void SetupSkins()
+        {
+            Build(LukeStreet);
+            Build(CecilCandy);
+        }
 
         /// <summary>활 메시/재질은 두 캐릭터가 같이 씀</summary>
         const string Dir = "Assets/_Game/Art/Characters/Hero";
@@ -90,7 +107,7 @@ namespace Archer.EditorTools
                     smr.updateWhenOffscreen = true; // 공격/사망 모션이 바운드 밖으로 나가도 안 사라지게
                     if (mat) smr.sharedMaterial = mat;
                 }
-                AttachBow(go.transform);
+                AttachBow(go.transform, sp.bow);
 
                 // 바닥 그림자(동그란 원)는 예전 모델에서 가져옴
                 if (old)
@@ -203,7 +220,7 @@ namespace Archer.EditorTools
 
         // ───────── 활: 코드로 만든 가벼운 메시를 왼손 뼈에 붙임 ─────────
 
-        static void AttachBow(Transform hero)
+        static void AttachBow(Transform hero, BowStyle style = BowStyle.Wood)
         {
             var hand = hero.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "LeftHand");
             if (!hand) { Debug.LogWarning("[Archer] LeftHand 뼈를 못 찾아서 활을 못 붙였어요."); return; }
@@ -219,11 +236,75 @@ namespace Archer.EditorTools
             bow.transform.localPosition = new Vector3(0f, 0.06f / hand.lossyScale.x, 0f); // 손바닥 쪽으로 조금
             bow.AddComponent<MeshFilter>().sharedMesh = BowMesh();
             var r = bow.AddComponent<MeshRenderer>();
-            r.sharedMaterials = new[] { BowMat("M_BowWood", new Color(0.55f, 0.32f, 0.16f)), BowMat("M_BowGrip", new Color(0.45f, 0.12f, 0.1f)), BowMat("M_BowString", new Color(0.95f, 0.9f, 0.8f)) };
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            switch (style)
+            {
+                case BowStyle.Candy:
+                {
+                    // 분홍·흰 줄무늬가 감긴 지팡이사탕 활대 + 하늘색 리본 손잡이 + 양 끝 막대사탕
+                    var stripe = StripeTexture("T_CandyStripe", new Color(1f, 0.42f, 0.66f), new Color(1f, 0.97f, 0.97f));
+                    var limb = BowMat("M_BowCandy", Color.white, stripe);
+                    r.sharedMaterials = new[] { limb, BowMat("M_BowCandyGrip", new Color(0.55f, 0.82f, 1f)), BowMat("M_BowCandyString", new Color(1f, 0.95f, 0.98f)) };
+                    var pop = BowMat("M_BowCandyPop", new Color(1f, 0.5f, 0.72f), stripe);
+                    BowTip(bow.transform, -0.5f, PrimitiveType.Sphere, new Vector3(0.13f, 0.13f, 0.05f), pop);
+                    BowTip(bow.transform, 0.5f, PrimitiveType.Sphere, new Vector3(0.13f, 0.13f, 0.05f), pop);
+                    break;
+                }
+                case BowStyle.Street:
+                {
+                    // 검정 활대 + 형광 라임 손잡이·시위·끝 장식 (현대식 컴파운드 보우 느낌)
+                    var lime = BowMat("M_BowLime", new Color(0.75f, 1f, 0.1f));
+                    r.sharedMaterials = new[] { BowMat("M_BowStreet", new Color(0.08f, 0.08f, 0.09f)), lime, lime };
+                    BowTip(bow.transform, -0.5f, PrimitiveType.Cube, new Vector3(0.05f, 0.09f, 0.05f), lime);
+                    BowTip(bow.transform, 0.5f, PrimitiveType.Cube, new Vector3(0.05f, 0.09f, 0.05f), lime);
+                    break;
+                }
+                default:
+                    r.sharedMaterials = new[] { BowMat("M_BowWood", new Color(0.55f, 0.32f, 0.16f)), BowMat("M_BowGrip", new Color(0.45f, 0.12f, 0.1f)), BowMat("M_BowString", new Color(0.95f, 0.9f, 0.8f)) };
+                    break;
+            }
+        }
+
+        /// <summary>활 끝(y=±0.5)에 붙는 장식 (콜라이더 없음, 그림자 없음)</summary>
+        static void BowTip(Transform bow, float y, PrimitiveType type, Vector3 scale, Material mat)
+        {
+            var t = GameObject.CreatePrimitive(type);
+            Object.DestroyImmediate(t.GetComponent<Collider>());
+            t.name = "Tip";
+            t.transform.SetParent(bow, false);
+            float yy = Mathf.Sign(y) * 0.49f;
+            t.transform.localPosition = new Vector3(0f, yy, 0.15f * (1f - 4f * yy * yy) - 0.02f * Mathf.Pow(2f * Mathf.Abs(yy), 6f));
+            t.transform.localRotation = Quaternion.identity;
+            t.transform.localScale = scale;
+            var r = t.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        static Material BowMat(string name, Color c)
+        /// <summary>대각선 줄무늬 텍스처 (활대에 감기면 나선 무늬)</summary>
+        static Texture2D StripeTexture(string name, Color a, Color b)
+        {
+            var path = $"{Dir}/{name}.png";
+            if (!System.IO.File.Exists(path))
+            {
+                const int N = 64;
+                var tex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                        tex.SetPixel(x, y, ((x + y) / 16) % 2 == 0 ? a : b);
+                tex.Apply();
+                System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+                imp.wrapMode = TextureWrapMode.Repeat;
+                imp.mipmapEnabled = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material BowMat(string name, Color c, Texture2D tex = null)
         {
             var path = $"{Dir}/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -233,7 +314,8 @@ namespace Archer.EditorTools
                 AssetDatabase.CreateAsset(m, path);
             }
             m.SetColor("_BaseColor", c);
-            m.SetFloat("_Smoothness", 0.1f);
+            if (tex) { m.SetTexture("_BaseMap", tex); m.SetTextureScale("_BaseMap", new Vector2(1f, 6f)); }
+            m.SetFloat("_Smoothness", tex ? 0.4f : 0.1f);
             EditorUtility.SetDirty(m);
             return m;
         }
@@ -250,6 +332,7 @@ namespace Archer.EditorTools
             mesh.Clear();
             var v = new System.Collections.Generic.List<Vector3>();
             var n = new System.Collections.Generic.List<Vector3>();
+            uvs.Clear();
             var wood = new System.Collections.Generic.List<int>();
             var grip = new System.Collections.Generic.List<int>();
             var str = new System.Collections.Generic.List<int>();
@@ -266,13 +349,15 @@ namespace Archer.EditorTools
             // 시위: 양 끝을 잇는 직선 (z = 끝점의 z)
             var a = curve(-0.49f); var b = curve(0.49f);
             Tube(v, n, str, 1, 4, -0.49f, 0.49f, y => new Vector3(0f, y, a.z), y => 0.004f);
-            mesh.SetVertices(v); mesh.SetNormals(n);
+            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uvs);
             mesh.subMeshCount = 3;
             mesh.SetTriangles(wood, 0); mesh.SetTriangles(grip, 1); mesh.SetTriangles(str, 2);
             mesh.RecalculateBounds();
             EditorUtility.SetDirty(mesh);
             return mesh;
         }
+
+        static readonly System.Collections.Generic.List<Vector2> uvs = new();
 
         static void Tube(System.Collections.Generic.List<Vector3> v, System.Collections.Generic.List<Vector3> n, System.Collections.Generic.List<int> tris,
                          int seg, int sides, float y0, float y1, System.Func<float, Vector3> center, System.Func<float, float> radius)
@@ -292,6 +377,7 @@ namespace Archer.EditorTools
                     float ang = k * Mathf.PI * 2f / sides;
                     var dir = side * Mathf.Cos(ang) + up * Mathf.Sin(ang);
                     v.Add(c + dir * r); n.Add(dir);
+                    uvs.Add(new Vector2((float)k / sides, y + 0.5f)); // 둘레 / 길이 → 줄무늬가 나선으로 감김
                 }
             }
             for (int i = 0; i < seg; i++)

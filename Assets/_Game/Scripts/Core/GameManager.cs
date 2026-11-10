@@ -89,7 +89,7 @@ namespace Archer
             var lobby = config.lobby;
             if (!lobby || Player == null) return;
             var h = lobby.Hero(SaveData.SelectedHero);
-            if (h != null && h.unlocked) Player.ApplyHero(h.modelName);
+            if (h != null && h.unlocked) Player.ApplyHero(h.ModelFor(SaveData.SelectedSkin(h.id)));
         }
 
         IEnumerator StartRunRoutine(System.Action onCovered)
