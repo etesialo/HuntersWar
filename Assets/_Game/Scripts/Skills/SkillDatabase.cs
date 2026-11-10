@@ -13,6 +13,8 @@ namespace Archer
         FireOrb, Agility, IronSkin,
         // 새 항목은 항상 맨 뒤에 (UiSkin.skillIcons 가 이 순서 번호로 아이콘을 찾음)
         LightningArrow, WindArrow, RockArrow,
+        HomingArrow,
+        FrostOrb, PoisonOrb, LightningOrb, EnergyOrb,
     }
 
     public class SkillDef
@@ -33,6 +35,7 @@ namespace Archer
         static readonly Color Life = new(0.35f, 0.8f, 0.4f);
         static readonly Color Element = new(0.55f, 0.45f, 0.95f);
         static readonly Color Etc = new(0.3f, 0.7f, 0.95f);
+        static readonly Color Orb = new(1f, 0.55f, 0.25f);
 
         public static readonly SkillDef[] All =
         {
@@ -44,6 +47,7 @@ namespace Archer
             D(SkillId.Pierce,        "관통",         "화살이 적을 꿰뚫고 지나감\n(관통할 때마다 피해 -33%)", "관", 2, Arrow, 1f),
             D(SkillId.Ricochet,      "도탄",         "적에게 맞은 화살이 주변 적에게 2번 튕김", "도", 2, Arrow, 1f),
             D(SkillId.BouncyWall,    "벽 반사",      "화살이 벽에 2번 튕겨 나옴", "벽", 1, Arrow, 0.8f),
+            D(SkillId.HomingArrow,   "유도 화살",    "화살이 가까운 적을 따라감\n(레벨이 오를수록 더 급하게 꺾임)", "유", 2, Arrow, 1f),
             D(SkillId.AttackBoost,   "공격력 증가",  "공격력 +25%", "공", 5, Stat, 1.3f),
             D(SkillId.AttackSpeed,   "공격 속도 증가", "공격 속도 +20%", "속", 5, Stat, 1.3f),
             D(SkillId.CritMaster,    "치명타 마스터", "치명타 확률 +10%\n치명타 피해 +40%", "치", 3, Stat, 1f),
@@ -56,7 +60,11 @@ namespace Archer
             D(SkillId.LightningArrow,"번개 화살",    "가까운 적 2명에게 전기가 이어져\n감전 피해 40%", "번", 1, Element, 0.9f),
             D(SkillId.WindArrow,     "바람 화살",    "화살이 40% 더 빠르고\n25% 확률로 적을 공중에 띄움", "풍", 1, Element, 0.9f),
             D(SkillId.RockArrow,     "바위 화살",    "맞은 적이 2.5초 동안\n35% 느려짐", "암", 1, Element, 0.9f),
-            D(SkillId.FireOrb,      "화염 구체",    "주위를 도는 화염 구체 2개 소환", "구", 2, Element, 0.8f),
+            D(SkillId.FireOrb,      "화염 구체",    "주위를 도는 화염 구체 2개 소환", "구", 2, Orb, 0.8f),
+            D(SkillId.FrostOrb,     "얼음 구체",    "주위를 도는 얼음 구체 2개 소환\n닿은 적이 느려지고 가끔 빙결", "빙", 2, Orb, 0.7f),
+            D(SkillId.PoisonOrb,    "독 구체",      "주위를 도는 독 구체 2개 소환\n닿은 적을 중독시킴", "독", 2, Orb, 0.7f),
+            D(SkillId.LightningOrb, "번개 구체",    "주위를 도는 번개 구체 2개 소환\n닿으면 주변 적에게 전기가 튐", "뢰", 2, Orb, 0.7f),
+            D(SkillId.EnergyOrb,    "에너지 구체",  "곁에 떠 있는 구체가 주기적으로\n가까운 적에게 관통 광선 발사", "광", 2, Orb, 0.7f),
             D(SkillId.Agility,       "신속",         "이동 속도 +15%", "신", 2, Etc, 0.7f),
             D(SkillId.IronSkin,      "단단한 몸",    "받는 피해 -15%", "방", 3, Etc, 0.8f),
         };

@@ -64,6 +64,8 @@ namespace Archer
             data = shot;
             life = lifetime;
             hitEnemies.Clear();
+            homingTarget = null;
+            retarget = 0f;
             dying = 0f;
             foreach (var r in Body()) r.enabled = true;
             transform.rotation = Quaternion.LookRotation(dir);
@@ -211,6 +213,7 @@ namespace Archer
             }
             life -= dt;
             if (life <= 0f) { Kill(); return; }
+            if (data.homing > 0f) Steer(dt);
 
             // 빠른 화살이 얇은 벽을 뚫지 않도록 나눠서 이동
             float total = speed * dt;
@@ -344,6 +347,49 @@ namespace Archer
             for (int i = 0; i < n; i++)
                 if (probeBuf[i].GetComponent<Wall>() != null) return true;
             return false;
+        }
+
+        // ───────── 유도 ─────────
+        Enemy homingTarget;
+        float retarget;
+        /// <summary>이 거리 안의 적만 따라감</summary>
+        const float HomingRange = 9f;
+
+        /// <summary>가까운(앞쪽 우선) 적 쪽으로 화살 방향을 조금씩 꺾음</summary>
+        void Steer(float dt)
+        {
+            retarget -= dt;
+            if (retarget <= 0f || homingTarget == null || !homingTarget.IsActive || hitEnemies.Contains(homingTarget))
+            {
+                retarget = 0.15f;
+                homingTarget = FindHomingTarget();
+            }
+            if (homingTarget == null) return;
+            var to = Combat.Flat(homingTarget.transform.position - transform.position);
+            if (to.sqrMagnitude < 0.0001f) return;
+            dir = Vector3.RotateTowards(dir, to.normalized, data.homing * Mathf.Deg2Rad * dt, 0f);
+            dir.y = 0f;
+            dir.Normalize();
+            transform.rotation = Quaternion.LookRotation(dir);
+        }
+
+        Enemy FindHomingTarget()
+        {
+            if (!data.fromPlayer || GameManager.I == null) return null;
+            Enemy best = null;
+            float bestScore = float.MaxValue;
+            foreach (var e in GameManager.I.stage.Enemies)
+            {
+                if (e == null || !e.IsActive || hitEnemies.Contains(e)) continue;
+                var to = Combat.Flat(e.transform.position - transform.position);
+                float d = to.magnitude;
+                if (d > HomingRange) continue;
+                // 뒤쪽 적은 멀게 쳐서 앞쪽 적을 먼저 노림 (화살이 뱅글 돌지 않게)
+                float facing = d > 0.01f ? Vector3.Dot(dir, to / d) : 1f;
+                float score = d * (facing > 0f ? 1f : 2.5f);
+                if (score < bestScore) { bestScore = score; best = e; }
+            }
+            return best;
         }
 
         bool TryRicochet(Enemy from)

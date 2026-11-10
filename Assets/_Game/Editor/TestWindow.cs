@@ -14,8 +14,9 @@ namespace Archer.EditorTools
 
         static readonly (string title, SkillId[] ids)[] Groups =
         {
-            ("화살", new[] { SkillId.Multishot, SkillId.FrontArrow, SkillId.DiagonalArrow, SkillId.SideArrow, SkillId.RearArrow, SkillId.Pierce, SkillId.Ricochet, SkillId.BouncyWall }),
-            ("속성", new[] { SkillId.FireArrow, SkillId.FrostArrow, SkillId.PoisonArrow, SkillId.LightningArrow, SkillId.WindArrow, SkillId.RockArrow, SkillId.FireOrb }),
+            ("화살", new[] { SkillId.Multishot, SkillId.FrontArrow, SkillId.DiagonalArrow, SkillId.SideArrow, SkillId.RearArrow, SkillId.Pierce, SkillId.Ricochet, SkillId.BouncyWall, SkillId.HomingArrow }),
+            ("속성", new[] { SkillId.FireArrow, SkillId.FrostArrow, SkillId.PoisonArrow, SkillId.LightningArrow, SkillId.WindArrow, SkillId.RockArrow }),
+            ("구체", new[] { SkillId.FireOrb, SkillId.FrostOrb, SkillId.PoisonOrb, SkillId.LightningOrb, SkillId.EnergyOrb }),
             ("능력치", new[] { SkillId.AttackBoost, SkillId.AttackSpeed, SkillId.CritMaster, SkillId.Agility }),
             ("생명", new[] { SkillId.HpBoost, SkillId.Heal, SkillId.Bloodthirst, SkillId.IronSkin }),
         };

@@ -39,7 +39,8 @@ namespace Archer
         float atkMul = 1f, aspdMul = 1f, shotDmgMul = 1f, speedMul = 1f, damageTakenMul = 1f;
         float critChance = 0.05f, critMult = 2f, killHealRatio;
         int multishot, frontArrows, diagonalArrows, sideArrows, rearArrows;
-        int pierce, ricochet, wallBounce, orbCount;
+        int pierce, ricochet, wallBounce;
+        float homing;
         bool fireArrow, poisonArrow, frostArrow, lightningArrow, windArrow, rockArrow;
         const float WindArrowSpeedMul = 1.4f;
 
@@ -54,10 +55,6 @@ namespace Archer
         static readonly int LegacyColor = Shader.PropertyToID("_Color"); // WAF 캐릭터 셰이더
         CharacterAnim anim;
 
-        readonly List<Transform> orbs = new();
-        readonly Dictionary<Enemy, float> orbNextHit = new();
-        static readonly Collider[] orbBuf = new Collider[8];
-        float orbAngle;
 
         /// <summary>
         /// 고른 영웅 모델로 바꾼다: Model 아래 자식 중 이름이 같은 것만 켜고 나머지 캐릭터 모델은 끈다.
@@ -133,7 +130,6 @@ namespace Archer
                 }
             }
 
-            UpdateOrbs(dt);
         }
 
         Vector2 ReadInput()
@@ -207,6 +203,7 @@ namespace Archer
                 pierce = pierce,
                 ricochet = ricochet,
                 wallBounce = wallBounce,
+                homing = homing,
                 fire = fireArrow,
                 poison = poisonArrow,
                 frost = frostArrow,
@@ -245,49 +242,16 @@ namespace Archer
             p.Launch(dir, arrowSpeed * (data.wind ? WindArrowSpeedMul : 1f), data);
         }
 
-        // ───────── 화염 구체 ─────────
+        // ───────── 구체 (PlayerOrbs 가 담당) ─────────
 
-        void RebuildOrbs()
+        PlayerOrbs orbSys;
+        PlayerOrbs Orbs
         {
-            foreach (var o in orbs) if (o) Destroy(o.gameObject);
-            orbs.Clear();
-            var fx = GameManager.I.config.fireOrbFx;
-            for (int i = 0; i < orbCount; i++)
+            get
             {
-                GameObject o;
-                if (fx) o = Instantiate(fx);
-                else
-                {
-                    o = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    DestroyImmediate(o.GetComponent<Collider>());
-                    o.transform.localScale = Vector3.one * 0.45f;
-                    o.GetComponent<Renderer>().sharedMaterial = GameManager.I.config.orb;
-                }
-                o.name = "FireOrb";
-                orbs.Add(o.transform);
-            }
-        }
-
-        void UpdateOrbs(float dt)
-        {
-            if (orbs.Count == 0) return;
-            orbAngle += 200f * dt;
-            for (int i = 0; i < orbs.Count; i++)
-            {
-                float a = orbAngle + 360f * i / orbs.Count;
-                var p = transform.position + Quaternion.Euler(0f, a, 0f) * Vector3.forward * 1.7f + Vector3.up * 0.7f;
-                orbs[i].position = p;
-                orbs[i].rotation = Quaternion.Euler(0f, -orbAngle * 2.5f, 0f); // 불덩이 그림이 소용돌이치듯 돈다
-
-                int n = Physics.OverlapSphereNonAlloc(p, 0.45f, orbBuf, ~0, QueryTriggerInteraction.Collide);
-                for (int j = 0; j < n; j++)
-                {
-                    var e = orbBuf[j].GetComponentInParent<Enemy>();
-                    if (e == null || !e.IsActive) continue;
-                    if (orbNextHit.TryGetValue(e, out float t) && Time.time < t) continue;
-                    orbNextHit[e] = Time.time + 0.5f;
-                    e.TakeDamage(Attack * 0.6f, false, DamageColors.Fire);
-                }
+                if (orbSys == null) orbSys = GetComponent<PlayerOrbs>();
+                if (orbSys == null) orbSys = gameObject.AddComponent<PlayerOrbs>();
+                return orbSys;
             }
         }
 
@@ -374,7 +338,7 @@ namespace Archer
             cc.enabled = true;
             model.rotation = Quaternion.identity;
             target = null;
-            orbNextHit.Clear();
+            if (orbSys != null) orbSys.ResetHits();
         }
 
         void RefreshHpBar()
@@ -430,6 +394,8 @@ namespace Archer
             pierce = Lv(SkillId.Pierce);
             ricochet = Lv(SkillId.Ricochet) * 2;
             wallBounce = Lv(SkillId.BouncyWall) * 2;
+            // 유도: 1레벨 초당 220도, 2레벨 400도까지 꺾임
+            homing = Lv(SkillId.HomingArrow) switch { 0 => 0f, 1 => 220f, _ => 400f };
             atkMul = 1f + 0.25f * Lv(SkillId.AttackBoost);
             aspdMul = 1f + 0.2f * Lv(SkillId.AttackSpeed);
             critChance = 0.05f + 0.1f * Lv(SkillId.CritMaster);
@@ -450,12 +416,8 @@ namespace Archer
             MaxHp = newMax;
             Hp = Mathf.Min(Hp, MaxHp);
 
-            int orbsWanted = 2 * Lv(SkillId.FireOrb);
-            if (orbsWanted != orbCount)
-            {
-                orbCount = orbsWanted;
-                RebuildOrbs();
-            }
+            Orbs.Set(2 * Lv(SkillId.FireOrb), 2 * Lv(SkillId.FrostOrb), 2 * Lv(SkillId.PoisonOrb),
+                2 * Lv(SkillId.LightningOrb), Lv(SkillId.EnergyOrb));
             RefreshHpBar();
         }
     }

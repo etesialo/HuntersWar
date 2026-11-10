@@ -216,16 +216,7 @@ namespace Archer
                 }
                 else face.color = new Color(0.2f, 0.22f, 0.35f);
 
-                // 이름: 창 아래쪽에 글자만 (테두리로 읽히게)
-                var nameText = Txt(window.transform, "Name", h.displayName, 28, Color.white, Vector2.zero, new Vector2(W, 42f));
-                var nrt = nameText.rectTransform;
-                nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 0f);
-                nrt.pivot = new Vector2(0.5f, 0f);
-                nrt.anchoredPosition = new Vector2(0f, 2f);
-                var ol = nameText.gameObject.AddComponent<Outline>();
-                ol.effectColor = new Color(0.05f, 0.05f, 0.15f, 0.9f); ol.effectDistance = new Vector2(2f, -2f);
-                nameText.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0f, -3f);
-
+                // 카드엔 그림만 (이름은 위 이름표에 나옴)
                 var dim = Img(window.transform, "Lock", null, Vector2.zero, Vector2.zero);
                 Stretch(dim.rectTransform);
                 dim.color = new Color(0f, 0f, 0f, 0.55f);

@@ -11,6 +11,8 @@ namespace Archer
         public int pierce;
         public int ricochet;
         public int wallBounce;
+        /// <summary>유도 화살: 초당 꺾이는 각도 (0 이면 유도 없음)</summary>
+        public float homing;
         public bool fire;
         public bool poison;
         public bool frost;
