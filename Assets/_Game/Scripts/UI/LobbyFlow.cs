@@ -23,6 +23,19 @@ namespace Archer
         int chapter;
         string selected;
 
+        // 3D 미리보기: 화면 밖(아래 멀리)에 모델을 세우고 전용 카메라로 찍어 RawImage 로 보여줌
+        RawImage heroModelView;
+        DragRotate modelDrag;
+        Transform previewRoot, previewTurntable;
+        Camera previewCam;
+        RenderTexture previewRT;
+        readonly Dictionary<string, GameObject> previewModels = new();
+        /// <summary>대기 모션의 이 지점에서 멈춘 자세로 (조각상처럼)</summary>
+        const float PoseTime = 0.25f;
+        /// <summary>초당 회전 각도 (12초에 한 바퀴)</summary>
+        const float SpinSpeed = 30f;
+        static readonly Vector2 ModelViewSize = new(540f, 680f);
+
         static readonly Color Navy = new(0.06f, 0.08f, 0.18f, 1f);
         static readonly Color Gold = new(1f, 0.84f, 0.38f);
 
@@ -154,6 +167,15 @@ namespace Archer
             heroFull = Img(root, "FullBody", null, new Vector2(0f, 408f), new Vector2(540f, 680f)); // 발바닥이 배경 돌판 가운데(y≈68)
             heroFull.preserveAspect = true;
 
+            // 3D 모델 화면 (발끝이 아래 가장자리 조금 위 → 돌판 가운데 y≈68)
+            var mv = new GameObject("HeroModel", typeof(RectTransform), typeof(RawImage)) { layer = 5 };
+            mv.transform.SetParent(root, false);
+            heroModelView = mv.GetComponent<RawImage>();
+            heroModelView.raycastTarget = true; // 좌우로 드래그해서 직접 돌림
+            Place(heroModelView.rectTransform, new Vector2(0f, 58f + ModelViewSize.y * 0.5f), ModelViewSize);
+            modelDrag = mv.AddComponent<DragRotate>();
+            heroModelView.enabled = false;
+
             // 이름표 + 설명
             var plate = Img(root, "NamePlate", skin ? skin.pill : null, new Vector2(0f, -60f), new Vector2(560f, 110f));
             if (skin && skin.pill) FitSliced(plate, 110f); else plate.color = new Color(0f, 0f, 0f, 0.55f);
@@ -235,6 +257,10 @@ namespace Archer
             heroFull.sprite = h.fullBody ? h.fullBody : h.portrait;
             heroFull.color = h.unlocked ? Color.white : new Color(0.25f, 0.25f, 0.3f, 1f);
             heroFull.enabled = heroFull.sprite;
+            // 해금된 영웅은 실제 3D 모델을 돌려서 보여줌 (없으면 2D 원화)
+            bool show3D = h.unlocked && ShowPreview(h.modelName);
+            heroModelView.enabled = show3D;
+            if (show3D) heroFull.enabled = false;
             heroName.text = h.displayName;
             heroTitle.text = h.title;
             heroDesc.text = h.unlocked ? h.description : h.description + "\n\n<color=#FFD36A>" + h.lockText + "</color>";
@@ -267,6 +293,81 @@ namespace Archer
             Close(heroPanel);
             Close(stagePanel);
             gm.StartRun();
+        }
+
+        // ───────── 3D 미리보기 ─────────
+
+        void Update()
+        {
+            bool on = heroPanel && heroPanel.activeInHierarchy && heroModelView && heroModelView.enabled;
+            if (previewCam) previewCam.enabled = on;
+            if (on && previewTurntable && (!modelDrag || modelDrag.AutoSpinAllowed)) previewTurntable.Rotate(0f, SpinSpeed * Time.unscaledDeltaTime, 0f, Space.World);
+        }
+
+        void BuildPreviewStage()
+        {
+            previewRoot = new GameObject("HeroPreviewStage").transform;
+            previewRoot.position = new Vector3(0f, -1000f, 0f); // 게임 카메라에 안 보이는 곳
+            previewTurntable = new GameObject("Turntable").transform;
+            previewTurntable.SetParent(previewRoot, false);
+            if (modelDrag) modelDrag.target = previewTurntable;
+
+            const float ViewHeight = 2.8f; // 화면 세로에 담을 높이 (m) — 작을수록 캐릭터가 크게 보임
+            previewRT = new RenderTexture(Mathf.RoundToInt(ModelViewSize.x * 1.5f), Mathf.RoundToInt(ModelViewSize.y * 1.5f), 24, RenderTextureFormat.ARGB32) { name = "HeroPreviewRT", antiAliasing = 4 };
+            var camGo = new GameObject("PreviewCamera");
+            camGo.transform.SetParent(previewRoot, false);
+            camGo.transform.localPosition = new Vector3(0f, ViewHeight * 0.5f - 0.05f, 8f);
+            camGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // 모델 정면(+Z)을 바라봄
+            previewCam = camGo.AddComponent<Camera>();
+            previewCam.orthographic = true;
+            previewCam.orthographicSize = ViewHeight * 0.5f;
+            previewCam.nearClipPlane = 1f;
+            previewCam.farClipPlane = 16f;
+            previewCam.clearFlags = CameraClearFlags.SolidColor;
+            previewCam.backgroundColor = new Color(0f, 0f, 0f, 0f); // 투명 → 뒤 배경이 보임
+            previewCam.targetTexture = previewRT;
+            previewCam.enabled = false;
+            var data = camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            heroModelView.texture = previewRT;
+        }
+
+        /// <summary>Player 프리팹 안의 영웅 모델을 복사해 자세를 고정하고 돌림판에 올림</summary>
+        bool ShowPreview(string modelName)
+        {
+            if (string.IsNullOrEmpty(modelName) || gm.config.player == null) return false;
+            if (!previewModels.TryGetValue(modelName, out var go))
+            {
+                var model = gm.config.player.model ? gm.config.player.model : gm.config.player.transform;
+                var src = model.Find(modelName);
+                if (!src) return false;
+                if (!previewRoot) BuildPreviewStage();
+                go = Instantiate(src.gameObject, previewTurntable);
+                go.name = "Preview_" + modelName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                foreach (var ca in go.GetComponentsInChildren<CharacterAnim>(true)) Destroy(ca);
+                var shadow = go.transform.Find("SimpleShadow");
+                if (shadow) Destroy(shadow.gameObject);
+                go.SetActive(true);
+                var anim = go.GetComponentInChildren<Animator>();
+                if (anim)
+                {
+                    anim.Play("idle", 0, PoseTime);
+                    anim.Update(0f);
+                    anim.speed = 0f; // 자세 고정
+                }
+                previewModels[modelName] = go;
+            }
+            foreach (var kv in previewModels) kv.Value.SetActive(kv.Key == modelName);
+            return true;
+        }
+
+        void OnDestroy()
+        {
+            if (previewRT) previewRT.Release();
+            if (previewRoot) Destroy(previewRoot.gameObject);
         }
 
         // ───────── 공통 ─────────
