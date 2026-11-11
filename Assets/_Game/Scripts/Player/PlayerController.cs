@@ -247,6 +247,10 @@ namespace Archer
         PlayerOrbs orbSys;
 
         /// <summary>구체 스킬을 하나라도 가졌는지 (구체 확장 스킬이 나올 조건)</summary>
+        /// <summary>가진 구체 종류 수 (구체 공명이 나올 조건)</summary>
+        public int OrbKinds => (Lv(SkillId.FireOrb) > 0 ? 1 : 0) + (Lv(SkillId.FrostOrb) > 0 ? 1 : 0) + (Lv(SkillId.PoisonOrb) > 0 ? 1 : 0)
+                               + (Lv(SkillId.LightningOrb) > 0 ? 1 : 0) + (Lv(SkillId.EnergyOrb) > 0 ? 1 : 0);
+
         public bool HasAnyOrb => Lv(SkillId.FireOrb) + Lv(SkillId.FrostOrb) + Lv(SkillId.PoisonOrb) + Lv(SkillId.LightningOrb) + Lv(SkillId.EnergyOrb) > 0;
         PlayerOrbs Orbs
         {
@@ -419,9 +423,8 @@ namespace Archer
             MaxHp = newMax;
             Hp = Mathf.Min(Hp, MaxHp);
 
-            Orbs.SetSize(1f + 0.25f * Lv(SkillId.OrbSize));
-            Orbs.Set(2 * Lv(SkillId.FireOrb), 2 * Lv(SkillId.FrostOrb), 2 * Lv(SkillId.PoisonOrb),
-                2 * Lv(SkillId.LightningOrb), Lv(SkillId.EnergyOrb));
+            Orbs.Configure(Lv(SkillId.FireOrb), Lv(SkillId.FrostOrb), Lv(SkillId.PoisonOrb), Lv(SkillId.LightningOrb), Lv(SkillId.EnergyOrb),
+                Lv(SkillId.OrbSize), Lv(SkillId.OrbSpeed), Lv(SkillId.OrbLaunch), Lv(SkillId.OrbResonance) > 0);
             RefreshHpBar();
         }
     }

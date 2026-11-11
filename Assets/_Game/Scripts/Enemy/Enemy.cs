@@ -151,6 +151,25 @@ namespace Archer
 
         // ───────── 피해 ─────────
 
+        /// <summary>얼었거나 느려진 상태 (구체 공명: 증기 폭발 조건)</summary>
+        public bool IsChilled => slowTimer > 0f || freezeTimer > 0f;
+        /// <summary>중독 상태 (구체 공명: 번개가 한 번 더 튐)</summary>
+        public bool IsPoisoned => poisonDps > 0f;
+
+        /// <summary>피해 없이 둔화만 (냉기 장판)</summary>
+        public void Chill(float time)
+        {
+            if (IsDead) return;
+            slowTimer = Mathf.Max(slowTimer, time);
+        }
+
+        /// <summary>피해 숫자 없이 중독만 누적 (독 웅덩이)</summary>
+        public void AddPoison(float baseDamage)
+        {
+            if (IsDead) return;
+            poisonDps = Mathf.Min(poisonDps + baseDamage * 0.12f, Mathf.Max(poisonDps, baseDamage * 0.6f));
+        }
+
         public void ApplyHit(in ShotData s, Vector3 hitDir = default)
         {
             if (IsDead) return;

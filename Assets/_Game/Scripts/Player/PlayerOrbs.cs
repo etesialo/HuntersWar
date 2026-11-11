@@ -7,8 +7,10 @@ namespace Archer
 
     /// <summary>
     /// 구체 스킬 모음.
-    /// - 화염/얼음/독/번개 구체: 주인공 주위를 한 고리로 함께 돌며, 닿은 적에게 피해 + 속성 효과
-    /// - 에너지 구체: 고리에서 같이 돌다가 주기적으로 빛을 모아 가장 가까운 적에게 일직선 관통 광선 발사
+    /// - 고리에는 최대 6개까지만 돈다. 같은 구체를 다시 고르면 개수 대신 위력이 세진다 (레벨 1~3).
+    /// - 화염: 닿으면 폭발 (주변 피해) / 얼음: 지나간 자리에 냉기 장판 (둔화) / 독: 독 웅덩이 꼬리 (중독)
+    /// - 번개: 닿는 대신 주기적으로 근처 적에게 낙뢰 / 에너지: 빛을 모아 일직선 관통 광선
+    /// - 구체능력: 확장(크기) · 가속(회전·빈도) · 사출(적에게 날아갔다 돌아옴) · 공명(원소 조합 보너스)
     /// </summary>
     public class PlayerOrbs : MonoBehaviour
     {
@@ -19,16 +21,36 @@ namespace Archer
             public Transform t;
             public OrbKind kind;
             public Vector3 baseScale;
+            public float cd;          // 번개 낙뢰 / 장판 떨어뜨리기 쿨다운
+            // 사출
+            public int launch;        // 0 = 고리, 1 = 날아가는 중, 2 = 돌아오는 중
+            public float launchT;
+            public Vector3 launchFrom;
+            public Enemy launchTarget;
+        }
+
+        class Patch
+        {
+            public Transform t;
+            public OrbKind kind;
+            public float life, maxLife, radius, tick;
         }
 
         readonly List<Orb> orbs = new();
+        readonly List<Patch> patches = new();
         readonly Dictionary<(Enemy, OrbKind), float> nextHit = new();
         static readonly Collider[] buf = new Collider[8];
         static readonly List<Enemy> chainExclude = new();
         float angle;
+
+        // 레벨: 화염, 얼음, 독, 번개, 에너지 (0 = 없음)
+        readonly int[] lv = new int[5];
         int[] counts = new int[4];
-        /// <summary>구체 확장 스킬: 크기·도는 반경·닿는 범위 배율</summary>
+        /// <summary>구체 확장: 크기·도는 반경·닿는 범위 배율</summary>
         float sizeMul = 1f;
+        int speedLv, launchLv;
+        bool resonance;
+        float launchCd = 2f;
         Vector3 energyBaseScale = Vector3.one;
 
         // 에너지 구체
@@ -38,10 +60,12 @@ namespace Archer
         LineRenderer beam;
         float beamTime;
 
+        public const int MaxRing = 6;
         const float Radius = 1.7f, Height = 0.7f, OrbHitRadius = 0.45f, HitInterval = 0.5f;
         const float BeamRange = 14f, BeamWidth = 0.7f, BeamShow = 0.35f;
         /// <summary>띠 그림 위아래에 빛 여백이 있어서 보이는 굵기는 판정보다 넓게</summary>
         const float BeamVisual = 3.4f;
+        const float FireBlastRadius = 1.6f, StrikeRange = 6f;
 
         static readonly Color FrostCol = new(0.25f, 0.7f, 1f);
         static readonly Color PoisonCol = new(0.35f, 0.95f, 0.1f);
@@ -50,10 +74,38 @@ namespace Archer
 
         void Awake() => player = GetComponent<PlayerController>();
 
-        /// <summary>각 구체 개수 / 에너지 구체 레벨을 정함 (바뀐 게 있을 때만 다시 만듦)</summary>
-        public void Set(int fire, int frost, int poison, int lightning, int energy)
+        // ───────── 설정 ─────────
+
+        /// <summary>레벨 1/2/3 → 위력 1 / 1.5 / 2 배</summary>
+        static float LvMul(int l) => l <= 0 ? 0f : 1f + 0.5f * (l - 1);
+        /// <summary>공명: 구체가 2종 이상이면 모든 구체 피해 +20%</summary>
+        float ResMul => resonance && KindCount >= 2 ? 1.2f : 1f;
+        int KindCount { get { int n = 0; foreach (var l in lv) if (l > 0) n++; return n; } }
+        /// <summary>가속: 회전 +30%/레벨</summary>
+        float SpinMul => 1f + 0.3f * speedLv;
+        /// <summary>가속: 쿨다운·타격 간격 -15%/레벨</summary>
+        float CdMul => 1f - 0.15f * speedLv;
+
+        /// <summary>
+        /// fire~energy: 각 구체 레벨, size/speed/launch: 구체능력 레벨, res: 공명 보유.
+        /// 바뀐 게 있을 때만 구체를 다시 만든다.
+        /// </summary>
+        public void Configure(int fire, int frost, int poison, int lightning, int energy, int sizeLevel, int speedLevel, int launchLevel, bool res)
         {
-            var want = new[] { fire, frost, poison, lightning };
+            lv[0] = fire; lv[1] = frost; lv[2] = poison; lv[3] = lightning; lv[4] = energy;
+            sizeMul = 1f + 0.25f * sizeLevel;
+            speedLv = speedLevel;
+            launchLv = launchLevel;
+            resonance = res;
+
+            // 고리 자리: 에너지 구체가 있으면 한 자리 차지, 나머지를 원소마다 고르게 (원소당 최대 2개)
+            int kinds = 0;
+            for (int k = 0; k < 4; k++) if (lv[k] > 0) kinds++;
+            int free = MaxRing - (energy > 0 ? 1 : 0);
+            int per = kinds > 0 ? Mathf.Clamp(free / kinds, 1, 2) : 0;
+            var want = new int[4];
+            for (int k = 0; k < 4; k++) want[k] = lv[k] > 0 ? per : 0;
+
             bool changed = false;
             for (int i = 0; i < 4; i++) if (want[i] != counts[i]) changed = true;
             if (changed)
@@ -73,9 +125,13 @@ namespace Archer
             }
         }
 
-        public void ResetHits() => nextHit.Clear();
-
-        public void SetSize(float mul) => sizeMul = Mathf.Max(0.1f, mul);
+        public void ResetHits()
+        {
+            nextHit.Clear();
+            foreach (var p in patches) if (p.t) Destroy(p.t.gameObject);
+            patches.Clear();
+            foreach (var o in orbs) { o.launch = 0; o.launchTarget = null; }
+        }
 
         void Rebuild()
         {
@@ -93,7 +149,7 @@ namespace Archer
                     left[k]--;
                     any = true;
                     var t = MakeOrb((OrbKind)k);
-                    orbs.Add(new Orb { kind = (OrbKind)k, t = t, baseScale = t.localScale });
+                    orbs.Add(new Orb { kind = (OrbKind)k, t = t, baseScale = t.localScale, cd = Random.Range(0.2f, 0.8f) });
                 }
             }
         }
@@ -152,7 +208,7 @@ namespace Archer
 
         static Material unlitBase;
 
-        /// <summary>밝게 빛나는 공 (블룸으로 번짐) + 짧은 꼬리</summary>
+        /// <summary>밝게 빛나는 공 (그림이 없을 때 대신)</summary>
         Transform MakeGlowOrb(string name, Color c, float size)
         {
             var o = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -166,23 +222,16 @@ namespace Archer
             }
             var r = o.GetComponent<Renderer>();
             var m = new Material(unlitBase);
-            var hdr = c * 1.25f; hdr.a = 1f; // 살짝 1 넘게 → 색은 살리고 블룸으로 은은히 빛남
+            var hdr = c * 1.25f; hdr.a = 1f;
             m.color = hdr;
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", hdr);
             r.sharedMaterial = m;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-
-            var tr = o.AddComponent<TrailRenderer>();
-            tr.time = 0.18f;
-            tr.startWidth = size * 0.8f;
-            tr.endWidth = 0f;
-            tr.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            tr.startColor = new Color(c.r, c.g, c.b, 0.8f);
-            tr.endColor = new Color(c.r, c.g, c.b, 0f);
-            tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return o.transform;
         }
+
+        // ───────── 매 프레임 ─────────
 
         void Update()
         {
@@ -195,6 +244,8 @@ namespace Archer
             }
             SetVisible(true);
             UpdateRing(dt);
+            UpdateLaunch(dt);
+            UpdatePatches(dt);
             UpdateEnergy(dt);
         }
 
@@ -207,26 +258,52 @@ namespace Archer
             if (energyOrb) energyOrb.gameObject.SetActive(v);
         }
 
+        Vector3 RingPos(int slot, int slots) =>
+            transform.position + Quaternion.Euler(0f, angle + 360f * slot / slots, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
+
         void UpdateRing(float dt)
         {
             int slots = orbs.Count + (energyOrb ? 1 : 0);
             if (slots == 0) return;
-            angle += 200f * dt;
+            angle += 200f * SpinMul * dt;
             float atk = player.Attack;
             // 에너지 구체는 고리의 마지막 자리에서 같이 돈다 (닿아도 피해는 없음, 광선 담당)
-            if (energyOrb)
-            {
-                float ea = angle + 360f * orbs.Count / slots;
-                energyOrb.position = transform.position + Quaternion.Euler(0f, ea, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
-            }
+            if (energyOrb) energyOrb.position = RingPos(orbs.Count, slots);
             for (int i = 0; i < orbs.Count; i++)
             {
                 var orb = orbs[i];
-                float a = angle + 360f * i / slots;
-                var p = transform.position + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
-                orb.t.position = p;
                 orb.t.rotation = Quaternion.Euler(0f, -angle * 2.5f, 0f); // 소용돌이 그림이 빙글빙글 돈다
                 orb.t.localScale = orb.baseScale * sizeMul;
+                if (orb.launch != 0) continue; // 사출 중엔 UpdateLaunch 가 움직임
+                var p = RingPos(i, slots);
+                orb.t.position = p;
+
+                // 얼음·독: 지나간 자리에 장판을 남김
+                if (orb.kind == OrbKind.Frost || orb.kind == OrbKind.Poison)
+                {
+                    orb.cd -= dt;
+                    if (orb.cd <= 0f)
+                    {
+                        orb.cd = 0.3f;
+                        DropPatch(orb.kind, new Vector3(p.x, 0.06f, p.z));
+                    }
+                }
+                // 번개: 닿는 대신 주기적으로 근처 적에게 낙뢰
+                if (orb.kind == OrbKind.Lightning)
+                {
+                    orb.cd -= dt;
+                    if (orb.cd <= 0f)
+                    {
+                        var e = Nearest(p, StrikeRange * sizeMul);
+                        if (e != null)
+                        {
+                            Strike(p, e, atk);
+                            orb.cd = (lv[3] >= 3 ? 0.8f : lv[3] == 2 ? 1.1f : 1.4f) * CdMul;
+                        }
+                        else orb.cd = 0.2f;
+                    }
+                    continue;
+                }
 
                 int n = Physics.OverlapSphereNonAlloc(p, OrbHitRadius * sizeMul, buf, ~0, QueryTriggerInteraction.Collide);
                 for (int j = 0; j < n; j++)
@@ -235,31 +312,191 @@ namespace Archer
                     if (e == null || !e.IsActive) continue;
                     var key = (e, orb.kind);
                     if (nextHit.TryGetValue(key, out float t) && Time.time < t) continue;
-                    nextHit[key] = Time.time + HitInterval;
-                    HitWith(orb.kind, e, atk);
+                    nextHit[key] = Time.time + HitInterval * CdMul;
+                    HitWith(orb.kind, e, atk, p);
                 }
             }
         }
 
-        static void HitWith(OrbKind kind, Enemy e, float atk)
+        /// <summary>구체가 적에게 닿았을 때 (사출로 날아가 맞혔을 때도)</summary>
+        void HitWith(OrbKind kind, Enemy e, float atk, Vector3 at)
         {
+            float mul = ResMul;
             switch (kind)
             {
                 case OrbKind.Fire:
-                    e.TakeDamage(atk * 0.6f, false, DamageColors.Fire);
+                {
+                    float m = LvMul(lv[0]) * mul;
+                    // 공명(화염+얼음): 얼어 있거나 느려진 적에게는 증기 폭발 (1.6배)
+                    bool steam = resonance && lv[1] > 0 && e.IsChilled;
+                    if (steam) m *= 1.6f;
+                    e.TakeDamage(atk * 0.5f * m, steam, DamageColors.Fire);
+                    FireBlast(e, atk * 0.4f * m, steam);
                     break;
+                }
                 case OrbKind.Frost: // 느려짐 + 가끔 빙결
-                    e.ApplyHit(new ShotData { damage = atk * 0.4f, frost = true, fromPlayer = true });
+                    e.ApplyHit(new ShotData { damage = atk * 0.3f * LvMul(lv[1]) * mul, frost = true, fromPlayer = true });
                     break;
                 case OrbKind.Poison: // 중독 누적
-                    e.ApplyHit(new ShotData { damage = atk * 0.35f, poison = true, fromPlayer = true });
+                    e.ApplyHit(new ShotData { damage = atk * 0.3f * LvMul(lv[2]) * mul, poison = true, fromPlayer = true });
                     break;
-                case OrbKind.Lightning: // 주변 적에게 전기가 튐
-                    e.TakeDamage(atk * 0.4f, false, DamageColors.Lightning);
-                    chainExclude.Clear();
-                    chainExclude.Add(e);
-                    LightningArc.Chain(e, atk * 0.4f, chainExclude);
+                case OrbKind.Lightning:
+                    Strike(at, e, atk);
                     break;
+            }
+        }
+
+        /// <summary>화염 구체 폭발: 주변 적에게 피해 + 불 타격 연출을 크게</summary>
+        void FireBlast(Enemy center, float dmg, bool steam)
+        {
+            var at = center.transform.position;
+            float r = FireBlastRadius * sizeMul * (steam ? 1.3f : 1f);
+            var arrow = GameManager.I.config.arrow;
+            var fx = arrow ? (arrow.hitFire ? arrow.hitFire : arrow.hitSpark) : null;
+            if (fx)
+            {
+                var s = Pool.Spawn(fx, at + Vector3.up * 0.4f, Quaternion.identity);
+                s.transform.localScale = Vector3.one * r * 0.9f;
+                s.Play(steam ? new Color(0.85f, 0.95f, 1f) : Color.white);
+            }
+            foreach (var e in GameManager.I.stage.Enemies.ToArray())
+            {
+                if (e == null || e == center || !e.IsActive) continue;
+                if (Combat.Flat(e.transform.position - at).sqrMagnitude > r * r) continue;
+                e.TakeDamage(dmg, false, DamageColors.Fire);
+            }
+        }
+
+        /// <summary>번개 낙뢰: 구체에서 적으로 번개가 꽂히고 주변으로 튐 (공명: 중독된 적이면 한 번 더 튐)</summary>
+        void Strike(Vector3 from, Enemy e, float atk)
+        {
+            float dmg = atk * 0.7f * LvMul(Mathf.Max(1, lv[3])) * ResMul;
+            LightningArc.Spawn(from, e.transform.position + Vector3.up * 0.6f);
+            e.TakeDamage(dmg, false, DamageColors.Lightning);
+            chainExclude.Clear();
+            chainExclude.Add(e);
+            LightningArc.Chain(e, dmg, chainExclude);
+            if (resonance && lv[2] > 0 && e.IsPoisoned) LightningArc.Chain(e, dmg, chainExclude);
+            Sound.Play(Sfx.Stun);
+        }
+
+        // ───────── 냉기 장판 · 독 웅덩이 ─────────
+
+        void DropPatch(OrbKind kind, Vector3 at)
+        {
+            var cfg = GameManager.I.config;
+            int tex = kind == OrbKind.Frost ? 0 : 1;
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = kind == OrbKind.Frost ? "FrostPatch" : "PoisonPuddle";
+            Destroy(q.GetComponent<Collider>());
+            q.transform.SetPositionAndRotation(at, Quaternion.Euler(90f, Random.Range(0f, 360f), 0f));
+            float radius = 0.75f * sizeMul;
+            q.transform.localScale = Vector3.one * radius * 2.4f;
+            var r = q.GetComponent<MeshRenderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.sharedMaterial = PatchMat(tex, cfg);
+            int l = lv[kind == OrbKind.Frost ? 1 : 2];
+            float life = kind == OrbKind.Frost ? 1.0f + 0.4f * l : 1.4f + 0.5f * l;
+            patches.Add(new Patch { t = q.transform, kind = kind, life = life, maxLife = life, radius = radius, tick = 0f });
+        }
+
+        static readonly Material[] patchMats = new Material[2];
+
+        static Material PatchMat(int tex, GameConfig cfg)
+        {
+            if (patchMats[tex]) return patchMats[tex];
+            var fx = cfg.fireOrbFx ? cfg.fireOrbFx.transform.Find("Sprite") : null;
+            var t = cfg.orbTextures != null && tex < cfg.orbTextures.Length ? cfg.orbTextures[tex] : null;
+            Material m;
+            if (fx && fx.TryGetComponent<Renderer>(out var fr) && t)
+            {
+                m = new Material(fr.sharedMaterial) { mainTexture = t };
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", t);
+            }
+            else m = new Material(Shader.Find("Sprites/Default")) { color = tex == 0 ? FrostCol : PoisonCol };
+            patchMats[tex] = m;
+            return m;
+        }
+
+        void UpdatePatches(float dt)
+        {
+            if (patches.Count == 0) return;
+            float atk = player.Attack;
+            for (int i = patches.Count - 1; i >= 0; i--)
+            {
+                var p = patches[i];
+                p.life -= dt;
+                if (p.life <= 0f || !p.t)
+                {
+                    if (p.t) Destroy(p.t.gameObject);
+                    patches.RemoveAt(i);
+                    continue;
+                }
+                // 처음엔 커지고 끝에선 작아지며 사라짐 (가산 재질이라 크기로 흐려짐을 표현)
+                float k = p.life / p.maxLife;
+                float s = Mathf.Min(1f, (1f - k) * 6f) * Mathf.Lerp(0.4f, 1f, k);
+                p.t.localScale = Vector3.one * p.radius * 2.4f * s;
+                p.t.Rotate(0f, 0f, 40f * dt, Space.Self);
+
+                p.tick -= dt;
+                if (p.tick > 0f) continue;
+                p.tick = 0.25f;
+                foreach (var e in GameManager.I.stage.Enemies)
+                {
+                    if (e == null || !e.IsActive) continue;
+                    if (Combat.Flat(e.transform.position - p.t.position).sqrMagnitude > p.radius * p.radius) continue;
+                    if (p.kind == OrbKind.Frost) e.Chill(0.5f);
+                    else e.AddPoison(atk * 0.15f * LvMul(lv[2]) * ResMul);
+                }
+            }
+        }
+
+        // ───────── 사출 (구체가 적에게 날아갔다 돌아옴) ─────────
+
+        const float LaunchOut = 0.25f, LaunchBack = 0.3f;
+
+        void UpdateLaunch(float dt)
+        {
+            if (launchLv > 0 && orbs.Count > 0)
+            {
+                launchCd -= dt;
+                if (launchCd <= 0f)
+                {
+                    launchCd = (launchLv >= 2 ? 2f : 3f) * CdMul;
+                    var o = orbs[Random.Range(0, orbs.Count)];
+                    var target = o.launch == 0 ? Nearest(o.t.position, 9f) : null;
+                    if (target != null)
+                    {
+                        o.launch = 1; o.launchT = 0f; o.launchFrom = o.t.position; o.launchTarget = target;
+                    }
+                }
+            }
+
+            int slots = orbs.Count + (energyOrb ? 1 : 0);
+            for (int i = 0; i < orbs.Count; i++)
+            {
+                var o = orbs[i];
+                if (o.launch == 0) continue;
+                o.launchT += dt;
+                if (o.launch == 1)
+                {
+                    var to = o.launchTarget && o.launchTarget.IsActive ? o.launchTarget.transform.position + Vector3.up * Height : o.launchFrom;
+                    float k = Mathf.Clamp01(o.launchT / LaunchOut);
+                    o.t.position = Vector3.Lerp(o.launchFrom, to, k * k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.8f;
+                    if (k >= 1f)
+                    {
+                        if (o.launchTarget && o.launchTarget.IsActive)
+                            HitWith(o.kind, o.launchTarget, player.Attack * 1.5f, o.t.position); // 사출 명중은 1.5배
+                        o.launch = 2; o.launchT = 0f; o.launchFrom = o.t.position;
+                    }
+                }
+                else
+                {
+                    float k = Mathf.Clamp01(o.launchT / LaunchBack);
+                    o.t.position = Vector3.Lerp(o.launchFrom, RingPos(i, slots), 1f - (1f - k) * (1f - k));
+                    if (k >= 1f) { o.launch = 0; o.launchTarget = null; }
+                }
             }
         }
 
@@ -332,7 +569,7 @@ namespace Archer
                     {
                         beam.enabled = false;
                         phase = BeamPhase.Idle;
-                        energyCd = energyLevel >= 2 ? 1.4f : 2.2f;
+                        energyCd = (energyLevel >= 3 ? 1.3f : energyLevel == 2 ? 1.7f : 2.2f) * CdMul;
                     }
                     break;
                 }
@@ -366,7 +603,7 @@ namespace Archer
             if (Physics.Raycast(origin, flatDir, out var wh, BeamRange, ~0, QueryTriggerInteraction.Collide))
                 if (wh.collider.GetComponent<Wall>() != null) len = wh.distance;
 
-            float dmg = player.Attack * (energyLevel >= 2 ? 1.5f : 1.1f);
+            float dmg = player.Attack * (energyLevel >= 3 ? 1.8f : energyLevel == 2 ? 1.4f : 1.1f) * ResMul;
             foreach (var e in GameManager.I.stage.Enemies.ToArray())
             {
                 if (e == null || !e.IsActive) continue;
@@ -504,6 +741,7 @@ namespace Archer
             if (energyOrb) Destroy(energyOrb.gameObject);
             if (beam) Destroy(beam.gameObject);
             if (sparks) Destroy(sparks.gameObject);
+            foreach (var pt in patches) if (pt.t) Destroy(pt.t.gameObject);
         }
     }
 }

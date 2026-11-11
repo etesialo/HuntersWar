@@ -16,6 +16,7 @@ namespace Archer
         HomingArrow,
         FrostOrb, PoisonOrb, LightningOrb, EnergyOrb,
         OrbSize,
+        OrbSpeed, OrbLaunch, OrbResonance,
     }
 
     public class SkillDef
@@ -61,12 +62,15 @@ namespace Archer
             D(SkillId.LightningArrow,"번개 화살",    "가까운 적 2명에게 전기가 이어져\n감전 피해 40%", "번", 1, Element, 0.9f),
             D(SkillId.WindArrow,     "바람 화살",    "화살이 40% 더 빠르고\n25% 확률로 적을 공중에 띄움", "풍", 1, Element, 0.9f),
             D(SkillId.RockArrow,     "바위 화살",    "맞은 적이 2.5초 동안\n35% 느려짐", "암", 1, Element, 0.9f),
-            D(SkillId.FireOrb,      "화염 구체",    "주위를 도는 화염 구체 2개 소환", "구", 2, Orb, 0.8f),
-            D(SkillId.FrostOrb,     "얼음 구체",    "주위를 도는 얼음 구체 2개 소환\n닿은 적이 느려지고 가끔 빙결", "빙", 2, Orb, 0.7f),
-            D(SkillId.PoisonOrb,    "독 구체",      "주위를 도는 독 구체 2개 소환\n닿은 적을 중독시킴", "독", 2, Orb, 0.7f),
-            D(SkillId.LightningOrb, "번개 구체",    "주위를 도는 번개 구체 2개 소환\n닿으면 주변 적에게 전기가 튐", "뢰", 2, Orb, 0.7f),
-            D(SkillId.EnergyOrb,    "에너지 구체",  "함께 도는 구체가 주기적으로\n가까운 적에게 관통 광선 발사", "광", 2, Orb, 0.7f),
-            D(SkillId.OrbSize,      "구체 확장",    "구체 크기·도는 반경 +25%\n에너지 광선도 굵어짐", "확", 2, Orb, 0.8f),
+            D(SkillId.FireOrb, "화염 구체", "주위를 도는 화염 구체\n닿으면 폭발해 주변 적까지 피해", "구", 3, Orb, 0.8f),
+            D(SkillId.FrostOrb, "얼음 구체", "주위를 도는 얼음 구체\n지나간 자리에 냉기 장판 (둔화)", "빙", 3, Orb, 0.7f),
+            D(SkillId.PoisonOrb, "독 구체", "주위를 도는 독 구체\n지나간 자리에 독 웅덩이 (중독)", "독", 3, Orb, 0.7f),
+            D(SkillId.LightningOrb, "번개 구체", "주위를 도는 번개 구체\n주기적으로 근처 적에게 낙뢰", "뢰", 3, Orb, 0.7f),
+            D(SkillId.EnergyOrb, "에너지 구체", "함께 도는 구체가 빛을 모아\n가까운 적에게 관통 광선 발사", "광", 3, Orb, 0.7f),
+            D(SkillId.OrbSize, "구체 확장", "구체 크기·도는 반경·효과 범위 +25%", "확", 2, Orb, 0.8f),
+            D(SkillId.OrbSpeed, "구체 가속", "구체 회전 +30%\n타격 간격·낙뢰·광선 쿨다운 -15%", "속", 2, Orb, 0.8f),
+            D(SkillId.OrbLaunch, "구체 사출", "주기적으로 구체 하나가 적에게 날아가\n1.5배 효과로 맞히고 돌아옴", "사", 2, Orb, 0.7f),
+            D(SkillId.OrbResonance, "구체 공명", "구체 2종 이상: 모든 구체 피해 +20%\n화염+얼음 증기폭발 · 번개+독 연쇄+1", "공", 1, Orb, 0.6f),
             D(SkillId.Agility,       "신속",         "이동 속도 +15%", "신", 2, Etc, 0.7f),
             D(SkillId.IronSkin,      "단단한 몸",    "받는 피해 -15%", "방", 3, Etc, 0.8f),
         };
@@ -90,7 +94,8 @@ namespace Archer
                 levels.TryGetValue(d.id, out int lv);
                 if (lv >= d.maxLevel) continue;
                 if (d.id == SkillId.Heal && player.Hp >= player.MaxHp * 0.95f) continue;
-                if (d.id == SkillId.OrbSize && !player.HasAnyOrb) continue; // 구체가 하나도 없으면 안 나옴
+                if ((d.id == SkillId.OrbSize || d.id == SkillId.OrbSpeed || d.id == SkillId.OrbLaunch) && !player.HasAnyOrb) continue; // 구체가 하나도 없으면 안 나옴
+                if (d.id == SkillId.OrbResonance && player.OrbKinds < 2) continue; // 구체 2종 이상일 때만
                 pool.Add(d);
             }
 

@@ -60,6 +60,9 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 9bb105e4fd50b204b83a3878a1b7a38c, type: 3}
   - {fileID: 21300000, guid: 8e93af07004ad484a81be203ee2f90d2, type: 3}
   - {fileID: 21300000, guid: be2ba3808cf19e647894861e517a8a5b, type: 3}
+  - {fileID: 21300000, guid: 67e6760fb7652fb41a41c6b5bf1e327f, type: 3}
+  - {fileID: 21300000, guid: 029447b384c9f3b4c8bcc3803f2d3d60, type: 3}
+  - {fileID: 21300000, guid: 08efc632061be34488499fd342a45443, type: 3}
   font: {fileID: 12800000, guid: 891e74f22bb7a81428b07cec95ea5df6, type: 3}
   gold: {r: 1, g: 0.84, b: 0.38, a: 1}
   textDark: {r: 0.28, g: 0.1, b: 0, a: 1}

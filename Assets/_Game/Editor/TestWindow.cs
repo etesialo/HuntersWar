@@ -17,7 +17,7 @@ namespace Archer.EditorTools
             ("탄능력", new[] { SkillId.Multishot, SkillId.FrontArrow, SkillId.DiagonalArrow, SkillId.SideArrow, SkillId.RearArrow, SkillId.Pierce, SkillId.Ricochet, SkillId.BouncyWall, SkillId.HomingArrow }),
             ("원소", new[] { SkillId.FireArrow, SkillId.FrostArrow, SkillId.PoisonArrow, SkillId.LightningArrow, SkillId.WindArrow, SkillId.RockArrow }),
             ("구체", new[] { SkillId.FireOrb, SkillId.FrostOrb, SkillId.PoisonOrb, SkillId.LightningOrb, SkillId.EnergyOrb }),
-            ("구체능력", new[] { SkillId.OrbSize }),
+            ("구체능력", new[] { SkillId.OrbSize, SkillId.OrbSpeed, SkillId.OrbLaunch, SkillId.OrbResonance }),
             ("패시브", new[] { SkillId.AttackBoost, SkillId.AttackSpeed, SkillId.CritMaster, SkillId.Agility }),
             ("방어", new[] { SkillId.HpBoost, SkillId.Heal, SkillId.Bloodthirst, SkillId.IronSkin }),
         };
