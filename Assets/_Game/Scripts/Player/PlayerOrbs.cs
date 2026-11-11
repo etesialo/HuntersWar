@@ -8,7 +8,7 @@ namespace Archer
     /// <summary>
     /// 구체 스킬 모음.
     /// - 화염/얼음/독/번개 구체: 주인공 주위를 한 고리로 함께 돌며, 닿은 적에게 피해 + 속성 효과
-    /// - 에너지 구체: 어깨 옆에 떠 있다가 주기적으로 가장 가까운 적에게 일직선 관통 광선 발사
+    /// - 에너지 구체: 고리에서 같이 돌다가 주기적으로 빛을 모아 가장 가까운 적에게 일직선 관통 광선 발사
     /// </summary>
     public class PlayerOrbs : MonoBehaviour
     {
@@ -209,13 +209,20 @@ namespace Archer
 
         void UpdateRing(float dt)
         {
-            if (orbs.Count == 0) return;
+            int slots = orbs.Count + (energyOrb ? 1 : 0);
+            if (slots == 0) return;
             angle += 200f * dt;
             float atk = player.Attack;
+            // 에너지 구체는 고리의 마지막 자리에서 같이 돈다 (닿아도 피해는 없음, 광선 담당)
+            if (energyOrb)
+            {
+                float ea = angle + 360f * orbs.Count / slots;
+                energyOrb.position = transform.position + Quaternion.Euler(0f, ea, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
+            }
             for (int i = 0; i < orbs.Count; i++)
             {
                 var orb = orbs[i];
-                float a = angle + 360f * i / orbs.Count;
+                float a = angle + 360f * i / slots;
                 var p = transform.position + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
                 orb.t.position = p;
                 orb.t.rotation = Quaternion.Euler(0f, -angle * 2.5f, 0f); // 소용돌이 그림이 빙글빙글 돈다
@@ -258,32 +265,79 @@ namespace Archer
 
         // ───────── 에너지 구체 ─────────
 
+        // 광선 상태
+        enum BeamPhase { Idle, Charge, Fire }
+        BeamPhase phase;
+        float phaseTime;
+        Enemy beamTarget;
+        Vector3 beamStart, beamDir;
+        float beamLen;
+        ParticleSystem sparks;
+
+        const float ChargeTime = 0.35f;   // 구체가 부풀며 빛을 모으는 시간
+        const float ExtendTime = 0.12f;   // 광선이 구체에서 끝까지 뻗어 나가는 시간
+
         void UpdateEnergy(float dt)
         {
             if (!energyOrb) return;
-            // 왼쪽 어깨 뒤쪽에 둥실둥실
-            var bob = Mathf.Sin(Time.time * 3f) * 0.12f;
-            var home = transform.position + new Vector3(-0.9f, 1.9f + bob, -0.3f);
-            energyOrb.position = Vector3.Lerp(energyOrb.position, home, 1f - Mathf.Exp(-10f * dt));
             energyOrb.rotation = Quaternion.Euler(0f, -Time.time * 300f, 0f);
-            energyOrb.localScale = energyBaseScale * sizeMul;
+            float swell = 1f;
 
-            if (beam && beamTime > 0f)
+            switch (phase)
             {
-                beamTime -= dt;
-                float k = Mathf.Clamp01(beamTime / BeamShow);
-                beam.widthMultiplier = BeamWidth * BeamVisual * sizeMul * Mathf.Lerp(0.3f, 1f, k);
-                var c = new Color(1f, 1f, 1f, k);
-                beam.startColor = c; beam.endColor = c;
-                if (beamTime <= 0f) beam.enabled = false;
-            }
+                case BeamPhase.Idle:
+                    energyCd -= dt;
+                    if (energyCd <= 0f)
+                    {
+                        beamTarget = Nearest(energyOrb.position, BeamRange);
+                        if (beamTarget == null) energyCd = 0.2f;
+                        else { phase = BeamPhase.Charge; phaseTime = 0f; }
+                    }
+                    break;
 
-            energyCd -= dt;
-            if (energyCd > 0f) return;
-            var target = Nearest(energyOrb.position, BeamRange);
-            if (target == null) { energyCd = 0.2f; return; }
-            energyCd = energyLevel >= 2 ? 1.4f : 2.2f;
-            FireBeam(target);
+                case BeamPhase.Charge:
+                {
+                    phaseTime += dt;
+                    float k = Mathf.Clamp01(phaseTime / ChargeTime);
+                    swell = 1f + 0.7f * k * k + Mathf.Sin(phaseTime * 60f) * 0.06f * k; // 부풀며 떨림
+                    // 주변에서 빛 알갱이가 구체로 빨려 들어감
+                    if (Random.value < 0.6f) EmitInward(energyOrb.position);
+                    if (k >= 1f)
+                    {
+                        if (beamTarget == null || !beamTarget.IsActive) beamTarget = Nearest(energyOrb.position, BeamRange);
+                        if (beamTarget == null) { phase = BeamPhase.Idle; energyCd = 0.2f; break; }
+                        StartBeam(beamTarget);
+                        phase = BeamPhase.Fire;
+                        phaseTime = 0f;
+                    }
+                    break;
+                }
+
+                case BeamPhase.Fire:
+                {
+                    phaseTime += dt;
+                    swell = Mathf.Lerp(1.5f, 1f, Mathf.Clamp01(phaseTime / 0.2f));
+                    float grow = Mathf.Clamp01(phaseTime / ExtendTime);
+                    float ease = 1f - (1f - grow) * (1f - grow);
+                    float fade = Mathf.Clamp01((phaseTime - ExtendTime) / BeamShow);
+                    float w = BeamWidth * BeamVisual * sizeMul * Mathf.Lerp(1f, 0.15f, fade * fade);
+                    beam.SetPosition(0, beamStart);
+                    beam.SetPosition(1, beamStart + beamDir * Mathf.Max(0.05f, beamLen * ease));
+                    beam.widthMultiplier = w;
+                    var c = new Color(1f, 1f, 1f, 1f - fade);
+                    beam.startColor = c; beam.endColor = c;
+                    // 광선을 따라 빛 입자가 흩날림
+                    if (fade < 0.6f) EmitAlong(beamStart, beamDir, beamLen * ease, 3);
+                    if (fade >= 1f)
+                    {
+                        beam.enabled = false;
+                        phase = BeamPhase.Idle;
+                        energyCd = energyLevel >= 2 ? 1.4f : 2.2f;
+                    }
+                    break;
+                }
+            }
+            energyOrb.localScale = energyBaseScale * sizeMul * swell;
         }
 
         Enemy Nearest(Vector3 from, float range)
@@ -300,11 +354,11 @@ namespace Archer
         }
 
         /// <summary>목표 쪽으로 일직선 광선: 그 선 위의 적 모두에게 피해 (벽은 통과하지 않음)</summary>
-        void FireBeam(Enemy target)
+        void StartBeam(Enemy target)
         {
             var start = energyOrb.position;
             var flatDir = Combat.Flat(target.transform.position - start);
-            if (flatDir.sqrMagnitude < 0.0001f) return;
+            if (flatDir.sqrMagnitude < 0.0001f) flatDir = transform.forward;
             flatDir.Normalize();
             float len = BeamRange;
             // 벽에 막히면 거기까지
@@ -325,14 +379,97 @@ namespace Archer
             }
 
             if (!beam) beam = MakeBeam();
-            var end = new Vector3(origin.x, 0.8f, origin.z) + flatDir * len;
+            beamStart = start;
+            beamDir = flatDir;
+            beamLen = len;
             beam.SetPosition(0, start);
-            beam.SetPosition(1, end);
+            beam.SetPosition(1, start + flatDir * 0.05f);
             beam.enabled = true;
             beam.widthMultiplier = BeamWidth * BeamVisual * sizeMul;
             beam.startColor = Color.white; beam.endColor = Color.white;
-            beamTime = BeamShow;
+            EmitMuzzle(start, flatDir);
             Sound.Play(Sfx.Shoot);
+        }
+
+        // ───────── 빛 입자 ─────────
+
+        static readonly Color[] SparkCols =
+        {
+            new(1f, 1f, 1f), new(0.5f, 0.95f, 1f), new(0.3f, 0.6f, 1f), new(1f, 0.75f, 0.3f), new(1f, 0.45f, 0.3f),
+        };
+
+        ParticleSystem Sparks()
+        {
+            if (sparks) return sparks;
+            var go = new GameObject("EnergySparks");
+            sparks = go.AddComponent<ParticleSystem>();
+            sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = sparks.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 600;
+            var em = sparks.emission; em.enabled = false;
+            var sh = sparks.shape; sh.enabled = false;
+            var col = sparks.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var size = sparks.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // 화염 구체의 빛(동그란 번짐) 재질을 그대로 빌려 씀
+            var fx = GameManager.I.config.fireOrbFx;
+            var glow = fx ? fx.transform.Find("Glow") : null;
+            if (glow && glow.TryGetComponent<ParticleSystemRenderer>(out var gr) && gr.sharedMaterial) r.sharedMaterial = gr.sharedMaterial;
+            else r.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+            sparks.Play();
+            return sparks;
+        }
+
+        void Emit(Vector3 pos, Vector3 vel, float size, float life, Color c)
+        {
+            var ep = new ParticleSystem.EmitParams
+            {
+                position = pos, velocity = vel, startSize = size * sizeMul, startLifetime = life, startColor = c,
+                applyShapeToPosition = false,
+            };
+            Sparks().Emit(ep, 1);
+        }
+
+        /// <summary>충전: 주변에서 구체 쪽으로 빨려 드는 알갱이</summary>
+        void EmitInward(Vector3 center)
+        {
+            var off = Random.onUnitSphere * Random.Range(0.8f, 1.3f) * sizeMul;
+            Emit(center + off, -off * 3.2f, Random.Range(0.12f, 0.22f), 0.3f, SparkCols[Random.Range(0, 3)]);
+        }
+
+        /// <summary>발사 순간: 구체에서 앞쪽으로 퍼지는 섬광 + 알갱이</summary>
+        void EmitMuzzle(Vector3 pos, Vector3 dir)
+        {
+            Emit(pos, Vector3.zero, 2.2f, 0.18f, new Color(0.8f, 0.95f, 1f, 1f)); // 큰 섬광
+            for (int i = 0; i < 26; i++)
+            {
+                var v = (dir * Random.Range(2f, 8f) + Random.insideUnitSphere * 4f);
+                Emit(pos, v, Random.Range(0.12f, 0.3f), Random.Range(0.25f, 0.5f), SparkCols[Random.Range(0, SparkCols.Length)]);
+            }
+        }
+
+        /// <summary>광선 위 아무 데서나 옆으로 튀는 빛 알갱이</summary>
+        void EmitAlong(Vector3 start, Vector3 dir, float len, int count)
+        {
+            var side = Vector3.Cross(Vector3.up, dir);
+            for (int i = 0; i < count; i++)
+            {
+                var pos = start + dir * Random.Range(0f, len) + side * Random.Range(-0.3f, 0.3f) * sizeMul + Vector3.up * Random.Range(-0.2f, 0.2f);
+                var v = side * Random.Range(-2.5f, 2.5f) + Vector3.up * Random.Range(0.5f, 2f) + dir * Random.Range(0f, 2f);
+                Emit(pos, v, Random.Range(0.1f, 0.25f), Random.Range(0.3f, 0.6f), SparkCols[Random.Range(0, SparkCols.Length)]);
+            }
         }
 
         LineRenderer MakeBeam()
@@ -366,6 +503,7 @@ namespace Archer
             foreach (var o in orbs) if (o.t) Destroy(o.t.gameObject);
             if (energyOrb) Destroy(energyOrb.gameObject);
             if (beam) Destroy(beam.gameObject);
+            if (sparks) Destroy(sparks.gameObject);
         }
     }
 }
