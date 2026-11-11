@@ -18,6 +18,7 @@ namespace Archer
         {
             public Transform t;
             public OrbKind kind;
+            public Vector3 baseScale;
         }
 
         readonly List<Orb> orbs = new();
@@ -26,6 +27,9 @@ namespace Archer
         static readonly List<Enemy> chainExclude = new();
         float angle;
         int[] counts = new int[4];
+        /// <summary>구체 확장 스킬: 크기·도는 반경·닿는 범위 배율</summary>
+        float sizeMul = 1f;
+        Vector3 energyBaseScale = Vector3.one;
 
         // 에너지 구체
         Transform energyOrb;
@@ -58,12 +62,18 @@ namespace Archer
             if (energy != energyLevel)
             {
                 energyLevel = energy;
-                if (energyLevel > 0 && !energyOrb) energyOrb = MakeGlowOrb("EnergyOrb", EnergyCol, 0.42f);
+                if (energyLevel > 0 && !energyOrb)
+                {
+                    energyOrb = MakeSpriteOrb("EnergyOrb", 3, EnergyCol, 0.42f);
+                    energyBaseScale = energyOrb.localScale;
+                }
                 if (energyLevel <= 0 && energyOrb) { Destroy(energyOrb.gameObject); energyOrb = null; }
             }
         }
 
         public void ResetHits() => nextHit.Clear();
+
+        public void SetSize(float mul) => sizeMul = Mathf.Max(0.1f, mul);
 
         void Rebuild()
         {
@@ -80,7 +90,8 @@ namespace Archer
                     if (left[k] <= 0) continue;
                     left[k]--;
                     any = true;
-                    orbs.Add(new Orb { kind = (OrbKind)k, t = MakeOrb((OrbKind)k) });
+                    var t = MakeOrb((OrbKind)k);
+                    orbs.Add(new Orb { kind = (OrbKind)k, t = t, baseScale = t.localScale });
                 }
             }
         }
@@ -100,10 +111,41 @@ namespace Archer
             }
             return kind switch
             {
-                OrbKind.Frost => MakeGlowOrb("FrostOrb", FrostCol, 0.42f),
-                OrbKind.Poison => MakeGlowOrb("PoisonOrb", PoisonCol, 0.42f),
-                _ => MakeGlowOrb("LightningOrb", LightningCol, 0.4f),
+                OrbKind.Frost => MakeSpriteOrb("FrostOrb", 0, FrostCol, 0.42f),
+                OrbKind.Poison => MakeSpriteOrb("PoisonOrb", 1, PoisonCol, 0.42f),
+                _ => MakeSpriteOrb("LightningOrb", 2, LightningCol, 0.4f),
             };
+        }
+
+        /// <summary>
+        /// 화염 구체 연출(소용돌이 그림 + 빛 입자)을 복사해 그림만 바꾼 구체. 불꽃 입자는 끄고 빛은 속성 색으로.
+        /// texIndex: GameConfig.orbTextures 순서 (얼음, 독, 번개, 에너지). 그림이 없으면 빛나는 공으로 대신함
+        /// </summary>
+        Transform MakeSpriteOrb(string name, int texIndex, Color c, float fallbackSize)
+        {
+            var cfg = GameManager.I.config;
+            var fx = cfg.fireOrbFx;
+            var tex = cfg.orbTextures != null && texIndex < cfg.orbTextures.Length ? cfg.orbTextures[texIndex] : null;
+            if (!fx || !tex) return MakeGlowOrb(name, c, fallbackSize);
+
+            var o = Instantiate(fx);
+            o.name = name;
+            var sprite = o.transform.Find("Sprite");
+            if (sprite && sprite.TryGetComponent<Renderer>(out var r))
+            {
+                var m = new Material(r.sharedMaterial) { mainTexture = tex };
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                r.sharedMaterial = m;
+            }
+            var flames = o.transform.Find("Flames");
+            if (flames) flames.gameObject.SetActive(false); // 불꽃 조각은 화염 전용
+            var glow = o.transform.Find("Glow");
+            if (glow && glow.TryGetComponent<ParticleSystem>(out var ps))
+            {
+                var main = ps.main;
+                main.startColor = new Color(c.r, c.g, c.b, main.startColor.color.a);
+            }
+            return o.transform;
         }
 
         static Material unlitBase;
@@ -172,11 +214,12 @@ namespace Archer
             {
                 var orb = orbs[i];
                 float a = angle + 360f * i / orbs.Count;
-                var p = transform.position + Quaternion.Euler(0f, a, 0f) * Vector3.forward * Radius + Vector3.up * Height;
+                var p = transform.position + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (Radius * sizeMul) + Vector3.up * Height;
                 orb.t.position = p;
-                if (orb.kind == OrbKind.Fire) orb.t.rotation = Quaternion.Euler(0f, -angle * 2.5f, 0f); // 불덩이가 소용돌이치듯
+                orb.t.rotation = Quaternion.Euler(0f, -angle * 2.5f, 0f); // 소용돌이 그림이 빙글빙글 돈다
+                orb.t.localScale = orb.baseScale * sizeMul;
 
-                int n = Physics.OverlapSphereNonAlloc(p, OrbHitRadius, buf, ~0, QueryTriggerInteraction.Collide);
+                int n = Physics.OverlapSphereNonAlloc(p, OrbHitRadius * sizeMul, buf, ~0, QueryTriggerInteraction.Collide);
                 for (int j = 0; j < n; j++)
                 {
                     var e = buf[j].GetComponentInParent<Enemy>();
@@ -220,12 +263,14 @@ namespace Archer
             var bob = Mathf.Sin(Time.time * 3f) * 0.12f;
             var home = transform.position + new Vector3(-0.9f, 1.9f + bob, -0.3f);
             energyOrb.position = Vector3.Lerp(energyOrb.position, home, 1f - Mathf.Exp(-10f * dt));
+            energyOrb.rotation = Quaternion.Euler(0f, -Time.time * 300f, 0f);
+            energyOrb.localScale = energyBaseScale * sizeMul;
 
             if (beam && beamTime > 0f)
             {
                 beamTime -= dt;
                 float k = Mathf.Clamp01(beamTime / BeamShow);
-                beam.widthMultiplier = BeamWidth * k;
+                beam.widthMultiplier = BeamWidth * sizeMul * k;
                 if (beamTime <= 0f) beam.enabled = false;
             }
 
@@ -271,7 +316,7 @@ namespace Archer
                 float along = Vector3.Dot(to, flatDir);
                 if (along < 0f || along > len) continue;
                 float side = (to - flatDir * along).magnitude;
-                if (side > BeamWidth + 0.4f) continue;
+                if (side > BeamWidth * sizeMul + 0.4f) continue;
                 e.TakeDamage(dmg, false, EnergyCol);
             }
 
@@ -280,7 +325,7 @@ namespace Archer
             beam.SetPosition(0, start);
             beam.SetPosition(1, end);
             beam.enabled = true;
-            beam.widthMultiplier = BeamWidth;
+            beam.widthMultiplier = BeamWidth * sizeMul;
             beamTime = BeamShow;
             Sound.Play(Sfx.Shoot);
         }

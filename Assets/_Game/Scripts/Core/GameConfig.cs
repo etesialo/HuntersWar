@@ -50,6 +50,8 @@ namespace Archer
         public Material aimLine;
         [Tooltip("화염 구체 스킬의 불덩이 연출 (비면 orb 재질 구체)")]
         public GameObject fireOrbFx;
+        [Tooltip("구체 소용돌이 그림: 얼음, 독, 번개, 에너지 순서 (화염 구체 연출에 그림만 바꿔 씀)")]
+        public Texture2D[] orbTextures;
         [Tooltip("적이 나타날 때 발밑 소환진 (비면 없음)")]
         public HitSpark enemySpawnFx;
         [Tooltip("빙결된 몬스터를 감싸는 얼음덩어리")]

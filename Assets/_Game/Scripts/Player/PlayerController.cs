@@ -245,6 +245,9 @@ namespace Archer
         // ───────── 구체 (PlayerOrbs 가 담당) ─────────
 
         PlayerOrbs orbSys;
+
+        /// <summary>구체 스킬을 하나라도 가졌는지 (구체 확장 스킬이 나올 조건)</summary>
+        public bool HasAnyOrb => Lv(SkillId.FireOrb) + Lv(SkillId.FrostOrb) + Lv(SkillId.PoisonOrb) + Lv(SkillId.LightningOrb) + Lv(SkillId.EnergyOrb) > 0;
         PlayerOrbs Orbs
         {
             get
@@ -416,6 +419,7 @@ namespace Archer
             MaxHp = newMax;
             Hp = Mathf.Min(Hp, MaxHp);
 
+            Orbs.SetSize(1f + 0.25f * Lv(SkillId.OrbSize));
             Orbs.Set(2 * Lv(SkillId.FireOrb), 2 * Lv(SkillId.FrostOrb), 2 * Lv(SkillId.PoisonOrb),
                 2 * Lv(SkillId.LightningOrb), Lv(SkillId.EnergyOrb));
             RefreshHpBar();

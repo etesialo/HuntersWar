@@ -15,6 +15,7 @@ namespace Archer
         LightningArrow, WindArrow, RockArrow,
         HomingArrow,
         FrostOrb, PoisonOrb, LightningOrb, EnergyOrb,
+        OrbSize,
     }
 
     public class SkillDef
@@ -65,6 +66,7 @@ namespace Archer
             D(SkillId.PoisonOrb,    "독 구체",      "주위를 도는 독 구체 2개 소환\n닿은 적을 중독시킴", "독", 2, Orb, 0.7f),
             D(SkillId.LightningOrb, "번개 구체",    "주위를 도는 번개 구체 2개 소환\n닿으면 주변 적에게 전기가 튐", "뢰", 2, Orb, 0.7f),
             D(SkillId.EnergyOrb,    "에너지 구체",  "곁에 떠 있는 구체가 주기적으로\n가까운 적에게 관통 광선 발사", "광", 2, Orb, 0.7f),
+            D(SkillId.OrbSize,      "구체 확장",    "구체 크기·도는 반경 +25%\n에너지 광선도 굵어짐", "확", 2, Orb, 0.8f),
             D(SkillId.Agility,       "신속",         "이동 속도 +15%", "신", 2, Etc, 0.7f),
             D(SkillId.IronSkin,      "단단한 몸",    "받는 피해 -15%", "방", 3, Etc, 0.8f),
         };
@@ -88,6 +90,7 @@ namespace Archer
                 levels.TryGetValue(d.id, out int lv);
                 if (lv >= d.maxLevel) continue;
                 if (d.id == SkillId.Heal && player.Hp >= player.MaxHp * 0.95f) continue;
+                if (d.id == SkillId.OrbSize && !player.HasAnyOrb) continue; // 구체가 하나도 없으면 안 나옴
                 pool.Add(d);
             }
 
