@@ -39,12 +39,14 @@ namespace Archer
         float beamTime;
 
         const float Radius = 1.7f, Height = 0.7f, OrbHitRadius = 0.45f, HitInterval = 0.5f;
-        const float BeamRange = 14f, BeamWidth = 0.6f, BeamShow = 0.25f;
+        const float BeamRange = 14f, BeamWidth = 0.7f, BeamShow = 0.35f;
+        /// <summary>띠 그림 위아래에 빛 여백이 있어서 보이는 굵기는 판정보다 넓게</summary>
+        const float BeamVisual = 3.4f;
 
         static readonly Color FrostCol = new(0.25f, 0.7f, 1f);
         static readonly Color PoisonCol = new(0.35f, 0.95f, 0.1f);
         static readonly Color LightningCol = new(0.55f, 0.6f, 1f);
-        static readonly Color EnergyCol = new(1f, 0.35f, 0.9f);
+        static readonly Color EnergyCol = new(0.4f, 0.85f, 1f); // 흰 중심 + 청록 빛 (기공탄 느낌)
 
         void Awake() => player = GetComponent<PlayerController>();
 
@@ -270,7 +272,9 @@ namespace Archer
             {
                 beamTime -= dt;
                 float k = Mathf.Clamp01(beamTime / BeamShow);
-                beam.widthMultiplier = BeamWidth * sizeMul * k;
+                beam.widthMultiplier = BeamWidth * BeamVisual * sizeMul * Mathf.Lerp(0.3f, 1f, k);
+                var c = new Color(1f, 1f, 1f, k);
+                beam.startColor = c; beam.endColor = c;
                 if (beamTime <= 0f) beam.enabled = false;
             }
 
@@ -325,7 +329,8 @@ namespace Archer
             beam.SetPosition(0, start);
             beam.SetPosition(1, end);
             beam.enabled = true;
-            beam.widthMultiplier = BeamWidth * sizeMul;
+            beam.widthMultiplier = BeamWidth * BeamVisual * sizeMul;
+            beam.startColor = Color.white; beam.endColor = Color.white;
             beamTime = BeamShow;
             Sound.Play(Sfx.Shoot);
         }
@@ -336,11 +341,21 @@ namespace Archer
             var lr = go.AddComponent<LineRenderer>();
             lr.positionCount = 2;
             lr.useWorldSpace = true;
-            lr.numCapVertices = 4;
-            lr.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-            var hot = EnergyCol * 2.5f; hot.a = 1f;
-            lr.startColor = hot;
-            lr.endColor = new Color(EnergyCol.r * 2f, EnergyCol.g * 2f, EnergyCol.b * 2f, 0.6f);
+            lr.numCapVertices = 0;
+            lr.alignment = LineAlignment.View;
+            lr.textureMode = LineTextureMode.Stretch; // 띠 그림을 길이 방향으로 늘림 → 곧은 일자 광선
+            var cfg = GameManager.I.config;
+            Material mat = null;
+            // 화염 구체 그림과 같은 가산(빛 더하기) 재질에 광선 띠 그림만 바꿔 끼움
+            var fx = cfg.fireOrbFx ? cfg.fireOrbFx.transform.Find("Sprite") : null;
+            if (fx && fx.TryGetComponent<Renderer>(out var fr) && cfg.energyBeam)
+            {
+                mat = new Material(fr.sharedMaterial) { mainTexture = cfg.energyBeam };
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", cfg.energyBeam);
+            }
+            lr.sharedMaterial = mat ? mat : new Material(Shader.Find("Sprites/Default"));
+            lr.startColor = Color.white;
+            lr.endColor = Color.white;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.enabled = false;
             return lr;
