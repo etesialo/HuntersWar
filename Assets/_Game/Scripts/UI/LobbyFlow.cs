@@ -313,9 +313,9 @@ namespace Archer
             b.interactable = unlocked;
             b.onClick.AddListener(() =>
             {
-                SaveData.SetSelectedSkin(h.id, skinId);
-                ShowPreview(h.ModelFor(skinId));
-                RefreshSkinChips(h);
+                var cur = h.Skin(SaveData.SelectedSkin(h.id));
+                if ((cur != null ? cur.id : "") == skinId || skinSwapping) return; // 이미 입은 스킨이면 아무것도 안 함
+                StartCoroutine(SkinSwap(h, skinId));
             });
             skinChips.Add((skinId, b.GetComponent<Image>()));
         }
@@ -334,6 +334,109 @@ namespace Archer
                 var label = img.GetComponentInChildren<Text>();
                 if (label) label.color = on ? new Color(0.28f, 0.1f, 0f) : Color.white;
             }
+        }
+
+        // ───────── 스킨 교체 연출 ─────────
+        // ① 모델이 빠르게 돌며 작아짐 → ② 빛 기둥·발밑 고리·반짝이가 터지는 순간 새 스킨으로 바뀜
+        // → ③ 통통 튀듯 커지며(살짝 넘쳤다 제자리) 돌다가 원래 회전으로
+
+        bool skinSwapping;
+
+        System.Collections.IEnumerator SkinSwap(HeroDef h, string skinId)
+        {
+            skinSwapping = true;
+            Sound.Play(Sfx.Button);
+            var tt = previewTurntable;
+
+            // ① 작아지며 빨리 돎
+            const float Shrink = 0.16f;
+            for (float t = 0f; t < Shrink; t += Time.unscaledDeltaTime)
+            {
+                float k = t / Shrink;
+                if (tt)
+                {
+                    tt.localScale = Vector3.one * Mathf.Lerp(1f, 0.05f, k * k);
+                    tt.Rotate(0f, 1100f * Time.unscaledDeltaTime, 0f, Space.World);
+                }
+                yield return null;
+            }
+
+            // ② 바꿔 입는 순간: 빛 터짐
+            SaveData.SetSelectedSkin(h.id, skinId);
+            ShowPreview(h.ModelFor(skinId));
+            RefreshSkinChips(h);
+            tt = previewTurntable;
+            StartCoroutine(SwapBurst());
+            Sound.Play(Sfx.Heal);
+
+            // ③ 통통 튀며 커짐 (뒤로 살짝 넘침), 회전은 점점 느려짐
+            const float Grow = 0.42f;
+            for (float t = 0f; t < Grow; t += Time.unscaledDeltaTime)
+            {
+                float k = t / Grow;
+                const float c1 = 1.9f, c3 = c1 + 1f;
+                float back = 1f + c3 * Mathf.Pow(k - 1f, 3f) + c1 * Mathf.Pow(k - 1f, 2f); // easeOutBack
+                if (tt)
+                {
+                    tt.localScale = Vector3.one * Mathf.Max(0.05f, back);
+                    tt.Rotate(0f, Mathf.Lerp(900f, 30f, k) * Time.unscaledDeltaTime, 0f, Space.World);
+                }
+                yield return null;
+            }
+            if (tt) tt.localScale = Vector3.one;
+            skinSwapping = false;
+        }
+
+        /// <summary>빛 기둥 + 발밑 고리 + 반짝이 (UI 위에서, 시간 정지와 무관)</summary>
+        System.Collections.IEnumerator SwapBurst()
+        {
+            var root = heroPanel.transform;
+            int at = heroModelView ? heroModelView.transform.GetSiblingIndex() + 1 : root.childCount;
+
+            var pillar = Img(root, "SwapPillar", SoftEllipse(), new Vector2(0f, 400f), new Vector2(260f, 900f));
+            var ring = Img(root, "SwapRing", SoftEllipse(), new Vector2(0f, 72f), new Vector2(380f, 100f));
+            var flash = Img(root, "SwapFlash", SoftEllipse(), new Vector2(0f, 300f), new Vector2(200f, 200f));
+            pillar.transform.SetSiblingIndex(at);
+            ring.transform.SetSiblingIndex(at);
+            flash.transform.SetSiblingIndex(at + 2);
+
+            var sparks = new List<(RectTransform rt, Image img, Vector2 vel, float spin)>();
+            for (int i = 0; i < 18; i++)
+            {
+                var sz = Random.Range(16f, 34f);
+                var sp = Img(root, "SwapSpark", SoftEllipse(), new Vector2(Random.Range(-60f, 60f), Random.Range(120f, 420f)), new Vector2(sz, sz));
+                sp.transform.SetSiblingIndex(at + 2);
+                sp.color = Random.value < 0.5f ? new Color(1f, 0.92f, 0.55f, 1f) : new Color(0.75f, 0.95f, 1f, 1f);
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                sparks.Add((sp.rectTransform, sp, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(250f, 650f), Random.Range(-1f, 1f)));
+            }
+
+            const float Dur = 0.65f;
+            for (float t = 0f; t < Dur; t += Time.unscaledDeltaTime)
+            {
+                float k = t / Dur;
+                float dt = Time.unscaledDeltaTime;
+                // 빛 기둥: 가늘게 솟았다가 넓어지며 사라짐
+                pillar.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(120f, 520f, k), Mathf.Lerp(700f, 1000f, k));
+                pillar.color = new Color(1f, 0.97f, 0.85f, 0.85f * (1f - k) * Mathf.Min(1f, k * 8f));
+                // 발밑 고리: 퍼져 나가며 흐려짐
+                ring.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(380f, 900f, k), Mathf.Lerp(100f, 240f, k));
+                ring.color = new Color(1f, 0.85f, 0.4f, 0.9f * (1f - k));
+                // 섬광: 순간 크게 번쩍
+                float f = Mathf.Clamp01(k / 0.35f);
+                flash.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(150f, 700f, f);
+                flash.color = new Color(1f, 1f, 1f, 0.95f * (1f - f));
+                // 반짝이: 퍼져 나가며 작아짐
+                foreach (var (rt, img, vel, spin) in sparks)
+                {
+                    rt.anchoredPosition += vel * dt * (1f - k * 0.7f);
+                    rt.localScale = Vector3.one * Mathf.Lerp(1.2f, 0.2f, k);
+                    var c = img.color; c.a = 1f - k * k; img.color = c;
+                }
+                yield return null;
+            }
+            Destroy(pillar.gameObject); Destroy(ring.gameObject); Destroy(flash.gameObject);
+            foreach (var sp in sparks) Destroy(sp.rt.gameObject);
         }
 
         // ───────── 3D 미리보기 ─────────
