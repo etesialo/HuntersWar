@@ -57,7 +57,7 @@ namespace Archer
             if (!stagePanel) BuildStage();
             chapter = Mathf.Clamp(SaveData.SelectedChapter, 0, data.chapters.Length - 1);
             RefreshStage();
-            Open(stagePanel);
+            Go(ui.lobbyPanel, stagePanel, Style.Zoom, false);
         }
 
         void BuildStage()
@@ -100,7 +100,7 @@ namespace Archer
             enterButton = Btn(root, "Enter", "입장", skin ? skin.buttonGold : null, new Vector2(0f, -700f), new Vector2(520f, 165f), 62);
             enterButton.onClick.AddListener(EnterChapter);
             var back = Btn(root, "Back", "뒤로", skin ? skin.buttonNavy : null, new Vector2(110f, -110f), new Vector2(200f, 110f), 40, new Vector2(0f, 1f));
-            back.onClick.AddListener(() => Close(stagePanel));
+            back.onClick.AddListener(() => Go(stagePanel, ui.lobbyPanel, Style.Zoom, true));
         }
 
         void RefreshStage()
@@ -120,7 +120,7 @@ namespace Archer
 
         void EnterChapter()
         {
-            if (!data.chapters[chapter].unlocked) return;
+            if (transitioning || !data.chapters[chapter].unlocked) return;
             Sound.Play(Sfx.Button);
             ShowHeroes();
         }
@@ -135,7 +135,7 @@ namespace Archer
             if (cur == null || !cur.unlocked)
                 foreach (var h in data.heroes) if (h.unlocked) { cur = h; break; }
             Select(cur);
-            Open(heroPanel);
+            Go(stagePanel, heroPanel, Style.Slide, false);
         }
 
         void BuildHeroes()
@@ -241,7 +241,7 @@ namespace Archer
             sortieButton = Btn(root, "Sortie", "출전", skin ? skin.buttonGold : null, new Vector2(120f, -790f), new Vector2(440f, 160f), 60);
             sortieButton.onClick.AddListener(Sortie);
             var back = Btn(root, "Back", "뒤로", skin ? skin.buttonNavy : null, new Vector2(-250f, -790f), new Vector2(220f, 140f), 42);
-            back.onClick.AddListener(() => Close(heroPanel));
+            back.onClick.AddListener(() => Go(heroPanel, stagePanel, Style.Slide, true));
         }
 
         void Select(HeroDef h)
@@ -525,6 +525,114 @@ namespace Archer
         void Close(GameObject panel)
         {
             if (panel) panel.SetActive(false);
+            ResetPanel(panel);
+        }
+
+        // ───────── 화면 전환 연출 ─────────
+        // 타이틀 ↔ 스테이지: 타이틀이 앞으로 확 다가오며(확대) 사라지고, 스테이지가 살짝 작은 데서 커지며 나타남 + 빛 번쩍
+        // 스테이지 ↔ 캐릭터: 옆으로 밀어내기 (앞으로 갈 땐 왼쪽으로, 뒤로 갈 땐 오른쪽으로)
+        // 시간 정지(로비)와 무관하게 unscaled 시간으로 움직이고, 도는 동안 버튼은 눌리지 않음
+
+        enum Style { Zoom, Slide }
+        bool transitioning;
+        const float ZoomTime = 0.38f, SlideTime = 0.34f, ScreenW = 1080f;
+
+        void Go(GameObject from, GameObject to, Style style, bool back)
+        {
+            if (transitioning || !to) return;
+            StartCoroutine(Transition(from, to, style, back));
+        }
+
+        static CanvasGroup Group(GameObject g)
+        {
+            var cg = g.GetComponent<CanvasGroup>();
+            return cg ? cg : g.AddComponent<CanvasGroup>();
+        }
+
+        static void SetX(GameObject g, float x)
+        {
+            var rt = (RectTransform)g.transform;
+            rt.offsetMin = new Vector2(x, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(x, rt.offsetMax.y);
+        }
+
+        static void ResetPanel(GameObject g)
+        {
+            if (!g) return;
+            g.transform.localScale = Vector3.one;
+            SetX(g, 0f);
+            var cg = g.GetComponent<CanvasGroup>();
+            if (cg) { cg.alpha = 1f; cg.interactable = true; cg.blocksRaycasts = true; }
+        }
+
+        System.Collections.IEnumerator Transition(GameObject from, GameObject to, Style style, bool back)
+        {
+            transitioning = true;
+            var fromCg = from ? Group(from) : null;
+            var toCg = Group(to);
+            if (fromCg) fromCg.interactable = false;
+            toCg.interactable = false;
+
+            bool toIsLobby = to == ui.lobbyPanel;
+            to.SetActive(true);
+            // 그려지는 순서: 들어오는 화면이 위. 단 타이틀로 돌아갈 땐 타이틀이 밑에 있고 스테이지가 걷혀 나가야 함
+            if (!toIsLobby) to.transform.SetAsLastSibling();
+            Sound.Play(Sfx.Button);
+
+            if (style == Style.Zoom)
+            {
+                // back=false: 타이틀(확대·사라짐) → 스테이지(0.9→1, 나타남)
+                // back=true : 스테이지(1→0.9, 사라짐) → 타이틀(1.25→1, 나타남)
+                Image flash = null;
+                if (!back)
+                {
+                    flash = Img(ui.canvas.transform, "ZoomFlash", SoftEllipse(), Vector2.zero, new Vector2(200f, 200f));
+                    flash.transform.SetAsLastSibling();
+                }
+                for (float t = 0f; t < ZoomTime; t += Time.unscaledDeltaTime)
+                {
+                    float k = t / ZoomTime;
+                    float e = 1f - Mathf.Pow(1f - k, 3f);
+                    if (!back)
+                    {
+                        if (from) { from.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.3f, e); fromCg.alpha = 1f - e; }
+                        to.transform.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, e);
+                        toCg.alpha = Mathf.Clamp01(k * 1.6f);
+                        float f = Mathf.Clamp01(k / 0.5f);
+                        flash.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(300f, 2600f, f);
+                        flash.color = new Color(1f, 0.97f, 0.88f, 0.75f * Mathf.Sin(f * Mathf.PI));
+                    }
+                    else
+                    {
+                        if (from) { from.transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.9f, e); fromCg.alpha = 1f - e; }
+                        to.transform.localScale = Vector3.one * Mathf.Lerp(1.25f, 1f, e);
+                        toCg.alpha = 1f; // 타이틀은 밑에 깔려 있고 위의 스테이지가 걷히며 드러남
+                    }
+                    yield return null;
+                }
+                if (flash) Destroy(flash.gameObject);
+            }
+            else
+            {
+                // 앞으로: 새 화면이 오른쪽에서 들어오고 이전 화면은 왼쪽으로 밀려남. 뒤로: 반대
+                float dir = back ? -1f : 1f;
+                toCg.alpha = 1f;
+                for (float t = 0f; t < SlideTime; t += Time.unscaledDeltaTime)
+                {
+                    float k = t / SlideTime;
+                    float e = 1f - Mathf.Pow(1f - k, 3f);
+                    SetX(to, Mathf.Lerp(ScreenW * dir, 0f, e));
+                    if (from) SetX(from, Mathf.Lerp(0f, -ScreenW * dir * 0.35f, e)); // 밀려나는 화면은 불투명 유지 (밑의 타이틀이 비치지 않게)
+                    yield return null;
+                }
+            }
+
+            // 마무리: 나간 화면은 끄고(타이틀은 계속 켜 둠 — 스테이지 밑에 깔림) 모두 원래 크기·위치로
+            if (from && from != ui.lobbyPanel) from.SetActive(false);
+            ResetPanel(from);
+            ResetPanel(to);
+            if (toIsLobby && from) from.SetActive(false);
+            transitioning = false;
         }
 
         static readonly Vector2 Center = new(0.5f, 0.5f);
