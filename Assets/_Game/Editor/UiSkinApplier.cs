@@ -222,12 +222,22 @@ namespace Archer.EditorTools
                     tint.transform.SetParent(card.transform, false);
                 }
                 tint.transform.SetAsFirstSibling();
-                tint.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-                tint.type = Image.Type.Sliced;
+                // 프레임(UI_Card) 안쪽 모양을 그대로 딴 마스크 — 같은 크기·테두리·배율로 늘려야 테두리와 딱 맞는다
+                var inner = Spr("UI_CardInner", new Vector4(50, 80, 50, 80));
+                if (inner)
+                {
+                    Slice(tint, inner, tint.color, 1.15f);
+                    Fill(tint.rectTransform);
+                }
+                else
+                {
+                    tint.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+                    tint.type = Image.Type.Sliced;
+                    Fill(tint.rectTransform);
+                    tint.rectTransform.offsetMin = new Vector2(20f, 22f);
+                    tint.rectTransform.offsetMax = new Vector2(-20f, -22f);
+                }
                 tint.raycastTarget = false;
-                Fill(tint.rectTransform);
-                tint.rectTransform.offsetMin = new Vector2(20f, 22f);
-                tint.rectTransform.offsetMax = new Vector2(-20f, -22f);
                 card.tint = tint;
 
                 Place(card.icon.rectTransform, Top, new Vector2(0f, -140f), new Vector2(200f, 200f));
