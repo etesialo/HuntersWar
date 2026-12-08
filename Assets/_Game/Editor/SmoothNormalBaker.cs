@@ -5,14 +5,23 @@ using UnityEngine;
 namespace Archer.EditorTools
 {
     /// <summary>
-    /// Art/Mesh 의 모델을 가져올 때 '부드러운 노멀'을 UV3(TEXCOORD3)에 저장한다.
+    /// Art/&lt;테마&gt;/Mesh 의 모델을 가져올 때 '부드러운 노멀'을 UV3(TEXCOORD3)에 저장한다.
     /// 각 꼭짓점 주변 Radius 안에 있는 꼭짓점들의 노멀을 거리 가중 평균한다.
     /// (같은 자리만 평균하면 챔퍼가 있는 모델은 거의 안 부드러워져서 반경으로 넓힘)
     /// StylizedEnv 의 Soft Normals(Smoothed 모드)가 이걸 섞어 쓴다. 모양에 상관없이(벽·고리·계단) 동작.
     /// </summary>
     public class SmoothNormalBaker : AssetPostprocessor
     {
-        const string Folder = "Assets/_Game/Art/Mesh/";
+        const string ArtRoot = "Assets/_Game/Art/";
+
+        /// <summary>Art/&lt;테마&gt;/Mesh/ 바로 아래 모델인가 (WAF 등 다른 폴더의 Mesh 는 제외)</summary>
+        static bool IsThemeMesh(string path)
+        {
+            path = path.Replace('\\', '/');
+            if (!path.StartsWith(ArtRoot)) return false;
+            var parts = path.Substring(ArtRoot.Length).Split('/');
+            return parts.Length == 3 && parts[1] == "Mesh";
+        }
         /// <summary>부드럽게 이어지는 범위 (m). 바꾸면 GetVersion 도 올려서 다시 가져오게</summary>
         public const float Radius = 0.25f;
         /// <summary>정점 AO 를 찾는 범위 (m). 이 안의 오목한 구석이 어두워진다</summary>
@@ -21,7 +30,7 @@ namespace Archer.EditorTools
 
         void OnPostprocessModel(GameObject root)
         {
-            if (!assetPath.Replace('\\', '/').StartsWith(Folder)) return;
+            if (!IsThemeMesh(assetPath)) return;
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
                 if (mf.sharedMesh) Bake(mf.sharedMesh, mf.transform.lossyScale);
             foreach (var smr in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))

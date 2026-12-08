@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: M_Env_Wall
+  m_Name: Autumn_M_Env_Wall
   m_Shader: {fileID: 4800000, guid: 052b9747cd8d0f54080324b4b8e34d1f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

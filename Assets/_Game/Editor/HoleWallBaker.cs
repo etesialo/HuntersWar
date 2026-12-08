@@ -13,7 +13,7 @@ namespace Archer.EditorTools
     /// </summary>
     public static class HoleWallBaker
     {
-        const string Root = "Assets/_Game/Art/Lightmaps";
+        static string Root => ThemePaths.LightmapDir;
 
         [MenuItem("Archer/라이트 굽기 (구멍 단면 포함)", false, 20)]
         public static void PrepareAndBake()
@@ -280,10 +280,10 @@ namespace Archer.EditorTools
             var prefabPath = prefabRoot ? PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(prefabRoot) : null;
             var level = !string.IsNullOrEmpty(prefabPath) ? Path.GetFileNameWithoutExtension(prefabPath) : (room ? room.name : fh.name);
             var dir = $"{Root}/{level}";
-            if (!AssetDatabase.IsValidFolder(Root)) AssetDatabase.CreateFolder("Assets/_Game/Art", "Lightmaps");
+            ThemePaths.EnsureLightmapDir();
             if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Root, level);
-            var path = $"{dir}/{level}_HoleWalls.asset";
-            mesh.name = $"{level}_HoleWalls";
+            var path = $"{dir}/{ThemePaths.Prefix}{level}_HoleWalls.asset";
+            mesh.name = $"{ThemePaths.Prefix}{level}_HoleWalls";
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (existing)
             {

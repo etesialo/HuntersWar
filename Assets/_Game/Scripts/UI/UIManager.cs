@@ -183,7 +183,10 @@ namespace Archer
         {
             pauseButton.onClick.AddListener(gm.Pause);
             resumeButton.onClick.AddListener(gm.ResumeFromPause);
-            pauseRetryButton.onClick.AddListener(gm.Restart);
+            // 일시정지의 두 번째 버튼: 처음부터 → 타이틀로
+            pauseRetryButton.onClick.AddListener(gm.ToTitle);
+            var pauseRetryLabel = pauseRetryButton.GetComponentInChildren<Text>(true);
+            if (pauseRetryLabel) pauseRetryLabel.text = "타이틀로";
             reviveButton.onClick.AddListener(gm.Revive);
             // 결과 화면이 있으면 게임오버의 두 번째 버튼은 "포기 → 결과"
             gameOverRetryButton.onClick.AddListener(HasResult ? gm.GiveUp : gm.Restart);
@@ -201,9 +204,12 @@ namespace Archer
             }
             if (resultRetryButton) resultRetryButton.onClick.AddListener(gm.Retry);
             if (resultLobbyButton) resultLobbyButton.onClick.AddListener(gm.ToLobby);
+            // 임시 빌드용 무적 버튼 (HUD 왼쪽 아래, 전투 중에만 보임). 클릭음은 버튼이 직접 냄
+            var hudRoot = canvas ? canvas.transform.Find("HUD") : null;
+            if (hudRoot) GodModeButton.Create(hudRoot, skin ? skin.font : null, gm.config.testGodMode);
             // 모든 버튼 클릭음 (스킬 카드는 고르는 소리가 따로 남)
             foreach (var b in GetComponentsInChildren<Button>(true))
-                if (!b.GetComponent<SkillCard>() && b != pauseButton && b != resumeButton)
+                if (!b.GetComponent<SkillCard>() && !b.GetComponent<GodModeButton>() && b != pauseButton && b != resumeButton)
                     b.onClick.AddListener(() => Sound.Play(Sfx.Button));
         }
 

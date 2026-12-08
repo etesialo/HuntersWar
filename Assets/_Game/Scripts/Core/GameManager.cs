@@ -300,6 +300,15 @@ namespace Archer
             Resume();
         }
 
+        /// <summary>일시정지: 타이틀 화면으로 (로비를 건너뛰지 않고 씬을 다시 읽음)</summary>
+        public void ToTitle()
+        {
+            if (State != GameState.Paused) return;
+            skipLobbyOnce = false;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
         public void Restart()
         {
             if (State != GameState.Lobby && State != GameState.Result) skipLobbyOnce = true; // 일시정지의 처음부터는 바로 다시

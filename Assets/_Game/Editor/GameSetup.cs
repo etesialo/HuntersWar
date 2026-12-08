@@ -126,13 +126,13 @@ namespace Archer.EditorTools
         }
 
         const string WafEnv = "Assets/_Game/Art/WAF/01.WorkData/Environment/";
-        const string ThemePath = DataDir + "/Theme_DemonCastle.asset";
+        const string ThemePath = DataDir + "/Theme_AutumnForest.asset";
 
         /// <summary>
         /// 마왕성 테마: 어두운 보라 톤 바닥·벽, 용암 웅덩이, WAF 프롭으로 장애물/문 기둥/배경.
         /// 세팅 전체를 다시 돌리지 않고 이것만 실행해도 된다.
         /// </summary>
-        public static void ApplyDemonCastleTheme(GameConfig cfg)
+        public static void ApplyAutumnForestTheme(GameConfig cfg)
         {
             var theme = AssetDatabase.LoadAssetAtPath<RoomTheme>(ThemePath);
             if (theme == null)
@@ -197,7 +197,7 @@ namespace Archer.EditorTools
         static Material FloorMat()
         {
             // 사용자가 만든 바닥 머티리얼(Room_plan)이 있으면 그걸 쓴다
-            var userMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Art/Mesh/Room_plan.mat");
+            var userMat = AssetDatabase.LoadAssetAtPath<Material>(ThemePaths.MeshDir + "/" + ThemePaths.Prefix + "Room_plan.mat");
             if (userMat) { FloorTiledMat(); return userMat; }
             FloorTiledMat(); // 타일 바닥도 계속 만들어 둔다 (예비)
             return File.Exists(FloorRoomTexPath) ? FloorRoomMat() : FloorTiledMat();
@@ -309,8 +309,8 @@ namespace Archer.EditorTools
             }
 
             cfg.floor = FloorMat();
-            cfg.floorModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Art/Mesh/Room_plan.fbx");
-            cfg.wallModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Art/Mesh/Roomwall_01.fbx");
+            cfg.floorModel = AssetDatabase.LoadAssetAtPath<GameObject>(ThemePaths.MeshDir + "/" + ThemePaths.Prefix + "Room_plan.fbx");
+            cfg.wallModel = AssetDatabase.LoadAssetAtPath<GameObject>(ThemePaths.MeshDir + "/" + ThemePaths.Prefix + "Roomwall_01.fbx");
             cfg.wall = Mat("Wall", new Color(0.38f, 0.36f, 0.42f));
             cfg.obstacle = Mat("Rock", new Color(0.5f, 0.45f, 0.4f));
             cfg.water = Mat("Water", new Color(0.25f, 0.55f, 0.9f), false, 0.9f);
@@ -482,7 +482,7 @@ namespace Archer.EditorTools
                 e.expValue = 30; e.coinValue = 30; e.hpBarOffset = 3.4f;
             });
 
-            ApplyDemonCastleTheme(cfg);
+            ApplyAutumnForestTheme(cfg);
 
             EditorUtility.SetDirty(cfg);
             return cfg;

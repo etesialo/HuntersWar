@@ -457,7 +457,11 @@ namespace Archer
             if (modelDrag) modelDrag.target = previewTurntable;
 
             const float ViewHeight = 2.8f; // 화면 세로에 담을 높이 (m) — 작을수록 캐릭터가 크게 보임
-            previewRT = new RenderTexture(Mathf.RoundToInt(ModelViewSize.x * 1.5f), Mathf.RoundToInt(ModelViewSize.y * 1.5f), 24, RenderTextureFormat.ARGB32) { name = "HeroPreviewRT", antiAliasing = 4 };
+            // MSAA 렌더텍스처는 일부 기기·에뮬레이터(블루스택)에서 지원한다고 해 놓고 안 그려짐 → 쓰지 않음.
+            // 대신 화면보다 1.5배 크게 그려서 줄이므로 가장자리는 충분히 부드럽다.
+            var desc = new RenderTextureDescriptor(Mathf.RoundToInt(ModelViewSize.x * 1.5f), Mathf.RoundToInt(ModelViewSize.y * 1.5f), RenderTextureFormat.ARGB32, 24) { msaaSamples = 1 };
+            previewRT = new RenderTexture(desc) { name = "HeroPreviewRT" };
+            previewRT.Create();
             var camGo = new GameObject("PreviewCamera");
             camGo.transform.SetParent(previewRoot, false);
             camGo.transform.localPosition = new Vector3(0f, ViewHeight * 0.5f - 0.05f, 8f);

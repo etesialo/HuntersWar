@@ -29,7 +29,7 @@ MonoBehaviour:
   nodeDone: {fileID: 21300000, guid: 689a76e84e15908459899b66b75da37f, type: 3}
   nodeCurrent: {fileID: 21300000, guid: 12d678083f1d9ca4494a1f9fcf1c9f05, type: 3}
   nodeBoss: {fileID: 21300000, guid: 53a7b9d41d2bf134d9726932a51b9598, type: 3}
-  nodeUpcoming: {r: 0.35, g: 0.38, b: 0.5, a: 0.9}
+  nodeUpcoming: {r: 0.46, g: 0.38, b: 0.31, a: 0.9}
   skillIcons:
   - {fileID: 21300000, guid: bf551baa2c88c3340b7f3c8fb83e47e5, type: 3}
   - {fileID: 21300000, guid: 9cdf91b217379db4abf94a7ff827c65b, type: 3}
@@ -64,5 +64,5 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 029447b384c9f3b4c8bcc3803f2d3d60, type: 3}
   - {fileID: 21300000, guid: 08efc632061be34488499fd342a45443, type: 3}
   font: {fileID: 12800000, guid: 891e74f22bb7a81428b07cec95ea5df6, type: 3}
-  gold: {r: 1, g: 0.84, b: 0.38, a: 1}
+  gold: {r: 1, g: 0.82, b: 0.46, a: 1}
   textDark: {r: 0.28, g: 0.1, b: 0, a: 1}

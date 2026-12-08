@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bf6b11bc36950324da7e7950be5db628, type: 3}
-  m_Name: Theme_DemonCastle
+  m_Name: Theme_AutumnForest
   m_EditorClassIdentifier: Assembly-CSharp::Archer.RoomTheme
   obstacles:
   - {fileID: 4638645289974963453, guid: 4ff6eb2f4b4110b4ea944dc0e090629a, type: 3}
